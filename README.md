@@ -98,7 +98,10 @@ Sundance SunSmart 2.0 uses `0x7e`-delimited frames with Balboa CRC-8 (`poly=0x07
 - **Set target temperature (`0a bf 20 <tempF>`)**
 - **Light color & brightness (`0a bf 21 ...`)**: color preset (`0x1f`) and quantized brightness (`0x2f`)
 
-## Siri Voice Control & Reliability Tips
+## Apple Home, Siri Voice Control & Reliability Tips
+
+### Grouping & Ungrouping Controls in Apple Home
+By default, all hot tub controls (jets, blower, lights, and the optional Persistent Connection switch) are **grouped together inside the Thermostat / Temperature control tile** in Apple Home. If you prefer individual tiles for each control, open the Thermostat accessory's **Settings** in the Home app and choose **Show as Separate Tiles** to ungroup them.
 
 ### Naming Accessories for Siri
 For the most reliable voice control through Siri:

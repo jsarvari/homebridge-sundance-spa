@@ -1,5 +1,22 @@
 # Deployment & Release Notes
 
+## v0.2.1 — Direct GitHub Install Fix, Apple Home / Siri Tips & Automated npm Publishing
+
+### Summary
+Fixes direct GitHub installation on standard Homebridge hosts, adds Apple Home grouping and Siri voice-control tips to the README, and adds a GitHub Actions workflow to automatically build, test, and publish future releases to npm.
+
+### Details
+- **Direct GitHub Install Fix**
+  - Switched `"prepare"` to `"prepublishOnly": "npm run build"` and committed compiled `dist/` assets so `npm install github:jsarvari/homebridge-sundance-spa` works cleanly on production Homebridge installations without needing `tsc` installed.
+- **Documentation & Homebridge Setup**
+  - Updated `README.md` to document installing inside `/var/lib/homebridge` (without `-g`) for standard `hb-service` / Linux / Raspberry Pi / Docker Homebridge setups.
+  - Added Apple Home grouping/ungrouping guidance (Thermostat → **Show as Separate Tiles**), Siri accessory-naming tips, and Wi-Fi stability tips.
+  - Updated author attribution to `JSarvari` in `package.json` and `LICENSE`.
+- **Automated Releases**
+  - Added `.github/workflows/publish.yml` to automatically install, build, run unit tests, and publish to npm whenever a GitHub Release is published.
+
+---
+
 ## v0.2.0 — Resilient Wi-Fi Recovery, Dimmer-Preserving Light Colors & HomeKit Persistent Connection Switch
 
 ### Summary

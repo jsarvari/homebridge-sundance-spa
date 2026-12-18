@@ -18,13 +18,19 @@ A [Homebridge](https://homebridge.io) plugin for **Sundance Spas** equipped with
 3. Click **Install**, then enter your spa's fixed local IP address in the plugin settings form and restart Homebridge.
 
 ### Via Command Line (npm / GitHub)
+On standard Homebridge installations (`hb-service` / Linux / Raspberry Pi / Docker), install into `/var/lib/homebridge` (**without** `-g`) and restart Homebridge:
+
 ```bash
+# Open the Homebridge UI Terminal (already in /var/lib/homebridge), or via SSH:
+cd /var/lib/homebridge
+
 # From npm (once published)
-npm install -g homebridge-sundance-spa
+npm install homebridge-sundance-spa
 
 # Or directly from GitHub
-npm install -g github:jsarvari/homebridge-sundance-spa
+npm install github:jsarvari/homebridge-sundance-spa
 ```
+*(If running via SSH outside the Homebridge UI Terminal, prefix with `sudo -u homebridge`, e.g. `sudo -u homebridge npm install github:jsarvari/homebridge-sundance-spa`. Only use `-g` if your Homebridge setup loads plugins from the global Node prefix.)*
 
 ### Local Development / Build
 ```bash

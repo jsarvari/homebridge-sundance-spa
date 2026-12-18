@@ -17,6 +17,7 @@
     "dist",
     "config.schema.json",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "keywords": [
@@ -39,8 +40,11 @@
     "test": "node --test dist/test/*.test.js"
   },
   "devDependencies": {
-    "@types/node": "^20.11.0",
-    "homebridge": "^1.8.0",
-    "typescript": "^5.4.0"
+    "@types/node": "^26.6.12",
+    "homebridge": "^2.5.1",
+    "typescript": "^7.1.2"
+  },
+  "overrides": {
+    "semver": ">=7.8.6"
   }
 }

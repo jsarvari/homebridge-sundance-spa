@@ -12,8 +12,17 @@ A [Homebridge](https://homebridge.io) plugin for **Sundance Spas** equipped with
 
 ## Installation
 
-### Directly from GitHub
+### Via Homebridge UI (Recommended)
+1. Open the **Homebridge UI** in your browser and go to the **Plugins** tab.
+2. Search for **`homebridge-sundance-spa`**.
+3. Click **Install**, then enter your spa's fixed local IP address in the plugin settings form and restart Homebridge.
+
+### Via Command Line (npm / GitHub)
 ```bash
+# From npm (once published)
+npm install -g homebridge-sundance-spa
+
+# Or directly from GitHub
 npm install -g github:jsarvari/homebridge-sundance-spa
 ```
 
@@ -37,7 +46,7 @@ Add the `SundanceSpa` platform to your Homebridge `config.json` (or configure it
     {
       "platform": "SundanceSpa",
       "name": "Sundance Spa",
-      "host": "192.168.86.108",
+      "host": "IP Address of Hot Tub (Fixed)",
       "port": 4257,
       "pollIntervalSeconds": 30,
       "persistentConnection": false,

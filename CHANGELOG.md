@@ -1,0 +1,32 @@
+# Deployment & Release Notes
+
+## v0.2.0 — Resilient Wi-Fi Recovery, Dimmer-Preserving Light Colors & HomeKit Persistent Connection Switch
+
+### Summary
+Hardens local Wi-Fi reliability against intermittent SunSmart 2.0 disconnects, preserves the current light brightness when switching colors, adds an optional HomeKit switch to toggle persistent connection mode on demand, and prepares the plugin for direct installation through Homebridge UI.
+
+### Details
+- **Resilient Reconnection & Configurable Backoff Policy**
+  - Removed any fixed retry cutoff so the plugin never shuts itself down after repeated Wi-Fi adapter failures; it retries indefinitely using capped exponential backoff with ±15% jitter and automatically recovers when the spa comes back online.
+  - Added configurable Homebridge UI settings: `connectTimeoutSeconds`, `retryInitialDelaySeconds`, `retryMaxDelaySeconds`, `retryBackoffMultiplier`, and `commandMaxRetries`.
+  - Added TCP keepalive, a 15-second data-inactivity watchdog, and a 3-second frame-freshness pre-check (`lastFrameAt`) with awaited TCP writes so the first HomeKit command after idle succeeds reliably.
+- **Optional HomeKit "Persistent Connection" Switch**
+  - Added `showPersistentConnectionSwitch` (default `false`) to expose a **Persistent Connection** switch linked inside the Spa Thermostat accessory in Apple Home, letting users toggle persistent mode on/off at runtime to free TCP port `4257` for the SunSmart 2.0 mobile app without restarting Homebridge.
+- **Preserve Light Dimmer Level on Color Changes**
+  - Prevented HomeKit's `On: true` writes (sent alongside color taps) from resetting brightness to `100%`, debounced simultaneous `Hue` + `Saturation` updates, and automatically re-applied the previous quantized dimmer level if the spa controller jumps to `100%` after a color change.
+- **Configuration, Documentation & Dependencies**
+  - Removed hardcoded default IP address from `config.schema.json` and `README.md`, replacing it with placeholder `IP Address of Hot Tub (Fixed)`.
+  - Updated `README.md` with Homebridge UI installation instructions and full source project acknowledgments (`homebridge-plugin-bwaspa`, `pyjacuzzi`, `Jacuzzi-RS485`, `pybalboa`, `balboa_worldwide_app`).
+  - Updated all dependencies to their latest revisions with zero `npm audit` vulnerabilities.
+
+---
+
+## v0.1.0 — Initial Release
+
+### Summary
+Initial local Wi-Fi Homebridge plugin for Sundance Spas using the SunSmart 2.0 / ProLink TCP port `4257` protocol.
+
+### Details
+- Implemented Balboa CRC-8 framing, `ff af 16` status parsing, `ff af 23` RGB lighting parsing, and `0a bf 17` / `0a bf 20` / `0a bf 21` control commands.
+- Exposed HomeKit Thermostat, Jet 1/2/3 switches, Blower switch, and RGB Lightbulb with quantized brightness and color presets.
+- Added app-friendly polling mode and unit tests validated against live Sundance spa frames.

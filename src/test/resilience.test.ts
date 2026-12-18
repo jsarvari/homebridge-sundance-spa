@@ -42,7 +42,8 @@ test('sendLightColor preserves dimmer level if spa resets brightness to 100%', a
   const server = net.createServer((sock) => {
     sock.write(statusFrame);
     sock.on('data', (chunk) => {
-      const { frames } = extractFrames(chunk);
+      const data = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      const { frames } = extractFrames(data);
       for (const f of frames) {
         receivedFrames.push(f);
         if (f[4] === 0x21 && f[5] === 0x1f) {
@@ -104,7 +105,8 @@ test('stale persistent socket is recycled before sending command and runtime tog
       sock.write(lightFrame);
     }
     sock.on('data', (chunk) => {
-      const { frames } = extractFrames(chunk);
+      const data = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      const { frames } = extractFrames(data);
       if (frames.length > 0) {
         commandReceivedOnConn = myConn;
       }

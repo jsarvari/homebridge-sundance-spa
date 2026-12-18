@@ -404,7 +404,8 @@ export class SundanceClient extends EventEmitter {
     });
 
     sock.on('data', (chunk) => {
-      const hadFrame = this.handleData(chunk);
+      const data = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      const hadFrame = this.handleData(data);
       if (hadFrame) {
         this.lastFrameAt = Date.now();
         if (!receivedFrame) {
@@ -480,7 +481,8 @@ export class SundanceClient extends EventEmitter {
       });
 
       sock.on('data', (chunk) => {
-        buf = Buffer.concat([buf, chunk]);
+        const data = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        buf = Buffer.concat([buf, data]);
         const { frames, remainder } = extractFrames(buf);
         buf = remainder;
         for (const f of frames) {

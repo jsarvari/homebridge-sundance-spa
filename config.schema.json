@@ -36,6 +36,12 @@
         "default": false,
         "description": "Stay connected continuously for instant updates. Note: the Wi-Fi module only allows one TCP client at a time, so enabling this will block the SunSmart 2.0 mobile app."
       },
+      "showPersistentConnectionSwitch": {
+        "title": "Show Persistent Connection Switch in HomeKit",
+        "type": "boolean",
+        "default": false,
+        "description": "Expose a 'Persistent Connection' switch linked inside the Spa Thermostat accessory so you can toggle persistent mode on/off from Apple Home without restarting Homebridge."
+      },
       "connectTimeoutSeconds": {
         "title": "Connection Timeout (seconds)",
         "type": "integer",

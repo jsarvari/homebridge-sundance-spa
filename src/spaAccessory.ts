@@ -17,6 +17,7 @@ export class SundanceSpaAccessory {
   private readonly jet3Service?: Service;
   private readonly blowerService?: Service;
   private readonly lightService?: Service;
+  private readonly persistentConnService?: Service;
 
   private pendingHue = 0;
   private pendingSat = 0;
@@ -173,6 +174,34 @@ export class SundanceSpaAccessory {
           this.pendingSat = value as number;
           this.scheduleColorUpdate();
         });
+    }
+
+    // 4. Optional Persistent Connection Switch (grouped inside the Spa / Thermostat tile)
+    const existingPersistentSvc = this.accessory.getServiceById(
+      Service.Switch,
+      'persistent-connection',
+    );
+    if (this.config.showPersistentConnectionSwitch === true) {
+      this.persistentConnService =
+        existingPersistentSvc ||
+        this.accessory.addService(
+          Service.Switch,
+          'Persistent Connection',
+          'persistent-connection',
+        );
+
+      // Link to Thermostat service so HomeKit treats them as a cohesive accessory group
+      this.thermostatService.addLinkedService(this.persistentConnService);
+
+      this.persistentConnService
+        .getCharacteristic(Characteristic.On)
+        .onGet(() => this.client.isPersistentConnection())
+        .onSet((value: CharacteristicValue) => {
+          const enabled = Boolean(value);
+          this.client.setPersistentConnection(enabled);
+        });
+    } else if (existingPersistentSvc) {
+      this.accessory.removeService(existingPersistentSvc);
     }
 
     // Push live updates from the spa into HomeKit

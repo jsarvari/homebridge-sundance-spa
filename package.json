@@ -1,7 +1,16 @@
 {
   "name": "homebridge-sundance-spa",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Homebridge plugin for Sundance Spas (SunSmart 2.0 / ProLink local Wi-Fi protocol)",
+  "author": "John Sarvari",
+  "homepage": "https://github.com/jsarvari/homebridge-sundance-spa#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jsarvari/homebridge-sundance-spa.git"
+  },
+  "bugs": {
+    "url": "https://github.com/jsarvari/homebridge-sundance-spa/issues"
+  },
   "license": "MIT",
   "main": "dist/index.js",
   "files": [

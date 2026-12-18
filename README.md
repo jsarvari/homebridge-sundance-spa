@@ -8,18 +8,18 @@ A [Homebridge](https://homebridge.io) plugin for **Sundance Spas** equipped with
 - **Jets & Blower** — Individual HomeKit switches for Jet 1, Jet 2, optional Jet 3, and Blower
 - **RGB Spa Lights** — On/Off, Brightness (quantized to Sundance's native `0 / 20 / 40 / 60 / 80 / 100%` steps), and Color presets (White, Red, Orange, Green, Aqua, Blue, Violet) — **preserving the current dimmer level when changing colors**
 - **Resilient Wi-Fi Recovery & Configurable Backoff** — Spa Wi-Fi modules are notoriously intermittent; this plugin **never stops retrying** after a fixed number of failures. Instead, it uses a configurable capped exponential backoff with jitter and automatically recovers as soon as the spa comes back online (including a stale-socket watchdog in persistent mode)
-- **App-Friendly Polling Mode** — Because the SunSmart 2.0 Wi-Fi module only permits a single TCP connection at a time, polling mode connects briefly to refresh state and immediately disconnects so the official SunSmart 2.0 mobile app remains usable
+- **App-Friendly Polling & Optional HomeKit Toggle** — Because the SunSmart 2.0 Wi-Fi module only permits a single TCP connection at a time, polling mode connects briefly to refresh state and immediately disconnects so the official SunSmart 2.0 mobile app remains usable. You can also enable `showPersistentConnectionSwitch` to expose a **Persistent Connection** switch linked inside the Spa Thermostat accessory in Apple Home to turn persistent mode on or off on demand!
 
 ## Installation
 
 ### Directly from GitHub
 ```bash
-npm install -g github:<your-github-username>/homebridge-sundance-spa
+npm install -g github:jsarvari/homebridge-sundance-spa
 ```
 
 ### Local Development / Build
 ```bash
-git clone https://github.com/<your-github-username>/homebridge-sundance-spa.git
+git clone https://github.com/jsarvari/homebridge-sundance-spa.git
 cd homebridge-sundance-spa
 npm install
 npm run build
@@ -41,6 +41,7 @@ Add the `SundanceSpa` platform to your Homebridge `config.json` (or configure it
       "port": 4257,
       "pollIntervalSeconds": 30,
       "persistentConnection": false,
+      "showPersistentConnectionSwitch": false,
       "connectTimeoutSeconds": 8,
       "retryInitialDelaySeconds": 5,
       "retryMaxDelaySeconds": 300,
@@ -65,6 +66,7 @@ Add the `SundanceSpa` platform to your Homebridge `config.json` (or configure it
 | `port` | `4257` | Local TCP port of the Wi-Fi module |
 | `pollIntervalSeconds` | `30` | Interval (in seconds) between brief status polls when `persistentConnection` is `false` |
 | `persistentConnection` | `false` | Keep a continuous TCP connection open for instant updates (locks out the SunSmart 2.0 mobile app while connected) |
+| `showPersistentConnectionSwitch` | `false` | Expose a **Persistent Connection** switch linked to the Spa Thermostat in HomeKit to toggle persistent mode on/off at runtime without restarting Homebridge |
 | `connectTimeoutSeconds` | `8` | Per-attempt TCP connection / frame timeout |
 | `retryInitialDelaySeconds` | `5` | Initial wait before retrying after a connection failure |
 | `retryMaxDelaySeconds` | `300` | Maximum backoff wait (seconds) during extended Wi-Fi outages; the plugin continues retrying indefinitely |

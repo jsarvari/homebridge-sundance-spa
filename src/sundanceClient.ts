@@ -50,6 +50,7 @@ export interface SundanceClientOptions {
   persistentConnection: boolean;
   connectTimeoutMs?: number;
   inactivityTimeoutMs?: number;
+  freshnessWindowMs?: number;
   retryPolicy?: Partial<RetryBackoffPolicy>;
   log?: {
     info: (msg: string) => void;
@@ -67,11 +68,16 @@ export class SundanceClient extends EventEmitter {
   private rxBuf: Buffer = Buffer.alloc(0);
   private opQueue: Promise<void> = Promise.resolve();
   private stopped = false;
+  private persistentMode: boolean;
+  private lastFrameAt = 0;
   private consecutiveFailures = 0;
   private readonly retryPolicy: RetryBackoffPolicy;
+  private readonly freshnessWindowMs: number;
 
   constructor(private readonly options: SundanceClientOptions) {
     super();
+    this.persistentMode = options.persistentConnection;
+    this.freshnessWindowMs = options.freshnessWindowMs ?? 3_000;
     this.retryPolicy = {
       ...DEFAULT_RETRY_POLICY,
       ...options.retryPolicy,
@@ -86,10 +92,55 @@ export class SundanceClient extends EventEmitter {
     return this.consecutiveFailures;
   }
 
+  public isPersistentConnection(): boolean {
+    return this.persistentMode;
+  }
+
+  /**
+   * Dynamically enable or disable persistent TCP connection at runtime
+   * (e.g. from the optional HomeKit switch) so users can release port 4257
+   * for the SunSmart 2.0 mobile app without restarting Homebridge.
+   */
+  public setPersistentConnection(enabled: boolean): void {
+    if (this.persistentMode === enabled) {
+      return;
+    }
+    this.persistentMode = enabled;
+    this.consecutiveFailures = 0;
+
+    if (this.pollTimer) {
+      clearTimeout(this.pollTimer);
+      this.pollTimer = undefined;
+    }
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = undefined;
+    }
+
+    if (enabled) {
+      this.options.log?.info('Switching Sundance Spa client to persistent connection mode.');
+      if (!this.stopped) {
+        this.connectPersistent();
+      }
+    } else {
+      this.options.log?.info(
+        'Switching Sundance Spa client to polling mode (releasing TCP port 4257 for SunSmart 2.0 app).',
+      );
+      if (this.socket) {
+        this.socket.destroy();
+        this.socket = undefined;
+      }
+      this.lastFrameAt = 0;
+      if (!this.stopped) {
+        this.scheduleNextPoll(this.options.pollIntervalSeconds * 1000);
+      }
+    }
+  }
+
   public start(): void {
     this.stopped = false;
     this.consecutiveFailures = 0;
-    if (this.options.persistentConnection) {
+    if (this.persistentMode) {
       this.connectPersistent();
     } else {
       this.scheduleNextPoll(0);
@@ -110,6 +161,7 @@ export class SundanceClient extends EventEmitter {
       this.socket.destroy();
       this.socket = undefined;
     }
+    this.lastFrameAt = 0;
   }
 
   public async pollOnce(): Promise<CombinedSpaState> {
@@ -147,27 +199,31 @@ export class SundanceClient extends EventEmitter {
         : undefined;
 
     await this.executeWithCommandRetry(async () => {
-      if (this.options.persistentConnection && this.socket && !this.socket.destroyed) {
-        this.socket.write(colorFrame);
+      const freshSock = this.getFreshPersistentSocket();
+      if (freshSock) {
+        await this.writeFrame(freshSock, colorFrame);
         if (targetDimmer !== undefined) {
           await this.sleep(350);
           const reported = this.state.lights?.brightness;
           if (reported === undefined || reported !== targetDimmer) {
-            if (this.socket && !this.socket.destroyed) {
-              this.socket.write(buildLightBrightnessCommand(targetDimmer));
+            if (!freshSock.destroyed && freshSock.writable) {
+              await this.writeFrame(freshSock, buildLightBrightnessCommand(targetDimmer));
             }
           }
         }
         return;
       }
 
+      // If persistent mode was active with a stale/half-open socket, tear it down first
+      this.recycleStalePersistentSocket();
+
       await this.withTransientSocket(async (sock) => {
-        sock.write(colorFrame);
+        await this.writeFrame(sock, colorFrame);
         await this.sleep(450);
         if (targetDimmer !== undefined) {
           const reported = this.state.lights?.brightness;
           if (reported === undefined || reported !== targetDimmer) {
-            sock.write(buildLightBrightnessCommand(targetDimmer));
+            await this.writeFrame(sock, buildLightBrightnessCommand(targetDimmer));
             await this.sleep(800);
           }
         } else {
@@ -179,14 +235,53 @@ export class SundanceClient extends EventEmitter {
 
   private async sendCommandWithRetry(frame: Buffer): Promise<void> {
     await this.executeWithCommandRetry(async () => {
-      if (this.options.persistentConnection && this.socket && !this.socket.destroyed) {
-        this.socket.write(frame);
+      const freshSock = this.getFreshPersistentSocket();
+      if (freshSock) {
+        await this.writeFrame(freshSock, frame);
         return;
       }
+
+      // If persistent mode had a stale/dead socket, close it before opening a fresh connection
+      this.recycleStalePersistentSocket();
+
       await this.withTransientSocket(async (sock) => {
-        sock.write(frame);
+        await this.writeFrame(sock, frame);
         // Give the spa ~1.2s to apply and broadcast updated state
         await this.sleep(1200);
+      });
+    });
+  }
+
+  /**
+   * Returns the persistent socket only if it is open, writable, and has received
+   * a valid status/light frame within freshnessWindowMs (default 3s).
+   */
+  private getFreshPersistentSocket(): net.Socket | undefined {
+    if (!this.persistentMode || !this.socket || this.socket.destroyed || !this.socket.writable) {
+      return undefined;
+    }
+    if (this.lastFrameAt === 0 || Date.now() - this.lastFrameAt > this.freshnessWindowMs) {
+      return undefined;
+    }
+    return this.socket;
+  }
+
+  private recycleStalePersistentSocket(): void {
+    if (this.persistentMode && this.socket && !this.socket.destroyed) {
+      this.options.log?.debug(
+        'Persistent spa socket appears stale (no recent frames); recycling before sending command.',
+      );
+      this.socket.destroy();
+      this.socket = undefined;
+      this.lastFrameAt = 0;
+    }
+  }
+
+  private writeFrame(sock: net.Socket, frame: Buffer): Promise<void> {
+    return new Promise((resolve, reject) => {
+      sock.write(frame, (err) => {
+        if (err) reject(err);
+        else resolve();
       });
     });
   }
@@ -230,12 +325,12 @@ export class SundanceClient extends EventEmitter {
   }
 
   private scheduleNextPoll(delayMs: number): void {
-    if (this.stopped || this.options.persistentConnection) return;
+    if (this.stopped || this.persistentMode) return;
     if (this.pollTimer) clearTimeout(this.pollTimer);
 
     this.pollTimer = setTimeout(async () => {
       this.pollTimer = undefined;
-      if (this.stopped) return;
+      if (this.stopped || this.persistentMode) return;
 
       try {
         await this.pollOnce();
@@ -285,7 +380,7 @@ export class SundanceClient extends EventEmitter {
   }
 
   private connectPersistent(): void {
-    if (this.stopped) return;
+    if (this.stopped || !this.persistentMode) return;
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = undefined;
@@ -297,6 +392,7 @@ export class SundanceClient extends EventEmitter {
     const sock = net.createConnection({ host: this.options.host, port: this.options.port });
     this.socket = sock;
     this.rxBuf = Buffer.alloc(0);
+    this.lastFrameAt = 0;
 
     sock.setKeepAlive(true, 10_000);
     sock.setTimeout(inactivityMs);
@@ -309,9 +405,12 @@ export class SundanceClient extends EventEmitter {
 
     sock.on('data', (chunk) => {
       const hadFrame = this.handleData(chunk);
-      if (hadFrame && !receivedFrame) {
-        receivedFrame = true;
-        this.recordSuccess();
+      if (hadFrame) {
+        this.lastFrameAt = Date.now();
+        if (!receivedFrame) {
+          receivedFrame = true;
+          this.recordSuccess();
+        }
       }
     });
 
@@ -329,8 +428,9 @@ export class SundanceClient extends EventEmitter {
     sock.on('close', () => {
       if (this.socket === sock) {
         this.socket = undefined;
+        this.lastFrameAt = 0;
       }
-      if (!this.stopped && this.options.persistentConnection) {
+      if (!this.stopped && this.persistentMode) {
         const nextDelayMs = this.recordFailure('persistent connection closed');
         this.reconnectTimer = setTimeout(() => {
           this.reconnectTimer = undefined;
@@ -362,7 +462,6 @@ export class SundanceClient extends EventEmitter {
       const sock = net.createConnection({ host: this.options.host, port: this.options.port });
 
       const timer = setTimeout(() => {
-        // If we connected and already received at least the main status frame, succeed gracefully
         if (connected && actionDone && gotStatus) {
           finish();
           return;

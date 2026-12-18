@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import net from 'node:net';
 import test from 'node:test';
-import { LIGHT_COLOR, buildFrame, extractFrames } from '../protocol';
+import { LIGHT_COLOR, PUMP_CODE, buildFrame, extractFrames } from '../protocol';
 import { SundanceClient, computeBackoffDelayMs } from '../sundanceClient';
 
 test('computeBackoffDelayMs grows exponentially, caps at maxDelayMs, and never stops', () => {
@@ -76,6 +76,66 @@ test('sendLightColor preserves dimmer level if spa resets brightness to 100%', a
     assert.equal(receivedFrames[1][5], 0x2f); // brightness command
     assert.equal(receivedFrames[1][11], 60); // restored to 60%
     assert.equal(client.getState().lights?.brightness, 60);
+  } finally {
+    client.stop();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('stale persistent socket is recycled before sending command and runtime toggle works', async () => {
+  let connectionCount = 0;
+  let commandReceivedOnConn = 0;
+  const statusFrame = Buffer.from(
+    '7e25ffaf160f34700c1a420062fa6102160102000064011e013b0082008200280000000000bc7e',
+    'hex',
+  );
+  const lightFrame = Buffer.from(
+    '7e21ffaf23000000000000000000000000000000000000000000000000000000006e7e',
+    'hex',
+  );
+
+  const server = net.createServer((sock) => {
+    connectionCount += 1;
+    const myConn = connectionCount;
+    // Conn 1 sends nothing (simulates stale/silent persistent socket);
+    // Conn 2+ sends normal status + light frames.
+    if (myConn >= 2) {
+      sock.write(statusFrame);
+      sock.write(lightFrame);
+    }
+    sock.on('data', (chunk) => {
+      const { frames } = extractFrames(chunk);
+      if (frames.length > 0) {
+        commandReceivedOnConn = myConn;
+      }
+    });
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const addr = server.address() as net.AddressInfo;
+
+  const client = new SundanceClient({
+    host: '127.0.0.1',
+    port: addr.port,
+    pollIntervalSeconds: 60,
+    persistentConnection: true,
+    freshnessWindowMs: 200,
+    connectTimeoutMs: 3_000,
+    retryPolicy: { commandMaxRetries: 0, initialDelayMs: 5_000 },
+  });
+
+  try {
+    client.start();
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(client.isPersistentConnection(), true);
+
+    // Conn 1 has sent 0 frames, so it is considered stale -> sendToggle must recycle & send on Conn 2
+    await client.sendToggle(PUMP_CODE.JET_1);
+    assert.ok(commandReceivedOnConn >= 2, `Expected command on fresh connection (>=2), got ${commandReceivedOnConn}`);
+
+    // Runtime toggle off releases persistent mode cleanly
+    client.setPersistentConnection(false);
+    assert.equal(client.isPersistentConnection(), false);
   } finally {
     client.stop();
     await new Promise<void>((resolve) => server.close(() => resolve()));

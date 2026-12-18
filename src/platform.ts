@@ -19,6 +19,7 @@ export interface SundanceSpaConfig extends PlatformConfig {
   port?: number;
   pollIntervalSeconds?: number;
   persistentConnection?: boolean;
+  showPersistentConnectionSwitch?: boolean;
   connectTimeoutSeconds?: number;
   retryInitialDelaySeconds?: number;
   retryMaxDelaySeconds?: number;

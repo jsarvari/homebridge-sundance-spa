@@ -92,6 +92,21 @@ Sundance SunSmart 2.0 uses `0x7e`-delimited frames with Balboa CRC-8 (`poly=0x07
 - **Set target temperature (`0a bf 20 <tempF>`)**
 - **Light color & brightness (`0a bf 21 ...`)**: color preset (`0x1f`) and quantized brightness (`0x2f`)
 
+## Siri Voice Control & Reliability Tips
+
+### Naming Accessories for Siri
+For the most reliable voice control through Siri:
+* **Create a dedicated room:** Group all your hot tub accessories in a single HomeKit room named **"Hot Tub"**.
+* **Avoid numbered names:** Siri struggles to distinguish numbered accessories (e.g., *"Jets 1"* and *"Jets 2"*). Use descriptive, distinct names instead—such as **"Floor Jets"**, **"Seat Jets"**, and **"Blower"**.
+* *Why this matters:* Siri's unpredictable parsing of numbered names can trigger completely unrelated HomeKit devices—in testing, asking to turn on *"Jet 2"* actually opened the garage door.
+
+### Handling Wi-Fi Dropouts & Connection Stability
+Because the hot tub's Wi-Fi units are prone to intermittent dropouts, this plugin includes improved error handling and a configurable **backoff retry policy**.
+
+For near-flawless reliability, you can enable the **Permanent Connection** option:
+* **Trade-off:** Keeping the connection open permanently prevents the **Sunsmart 2** app from connecting to the hot tub.
+* **How to toggle:** You can enable or disable this setting anytime in the **Homebridge UI**, or directly using the toggle switch exposed under the **Thermostat** accessory in the Home app.
+
 ## Acknowledgments & Reference Projects
 
 This plugin would not have been possible without the reverse-engineering and open-source work of the following projects:

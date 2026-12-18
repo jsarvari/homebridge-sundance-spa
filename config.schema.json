@@ -1,0 +1,106 @@
+{
+  "pluginAlias": "SundanceSpa",
+  "pluginType": "platform",
+  "singular": true,
+  "headerDisplay": "Control your Sundance Spa (SunSmart 2.0 / ProLink) over local Wi-Fi.",
+  "schema": {
+    "type": "object",
+    "required": ["name", "host"],
+    "properties": {
+      "name": {
+        "title": "Name",
+        "type": "string",
+        "default": "Sundance Spa"
+      },
+      "host": {
+        "title": "Spa IP Address",
+        "type": "string",
+        "default": "192.168.86.108",
+        "description": "Local IP address of the SunSmart 2.0 Wi-Fi module."
+      },
+      "port": {
+        "title": "TCP Port",
+        "type": "integer",
+        "default": 4257
+      },
+      "pollIntervalSeconds": {
+        "title": "Poll Interval (seconds)",
+        "type": "integer",
+        "default": 30,
+        "minimum": 5,
+        "description": "Connect briefly on this interval to refresh state, then disconnect so the SunSmart 2.0 app is not locked out."
+      },
+      "persistentConnection": {
+        "title": "Keep Persistent Connection",
+        "type": "boolean",
+        "default": false,
+        "description": "Stay connected continuously for instant updates. Note: the Wi-Fi module only allows one TCP client at a time, so enabling this will block the SunSmart 2.0 mobile app."
+      },
+      "connectTimeoutSeconds": {
+        "title": "Connection Timeout (seconds)",
+        "type": "integer",
+        "default": 8,
+        "minimum": 2,
+        "maximum": 60,
+        "description": "How long to wait for the spa Wi-Fi module to accept a TCP connection and send status frames."
+      },
+      "retryInitialDelaySeconds": {
+        "title": "Retry Initial Delay (seconds)",
+        "type": "integer",
+        "default": 5,
+        "minimum": 1,
+        "maximum": 120,
+        "description": "Initial wait before retrying after a Wi-Fi adapter connection failure. The plugin never gives up and always recovers automatically."
+      },
+      "retryMaxDelaySeconds": {
+        "title": "Retry Max Backoff Delay (seconds)",
+        "type": "integer",
+        "default": 300,
+        "minimum": 10,
+        "maximum": 3600,
+        "description": "Maximum delay between reconnection attempts during extended Wi-Fi outages (capped exponential backoff)."
+      },
+      "retryBackoffMultiplier": {
+        "title": "Retry Backoff Multiplier",
+        "type": "number",
+        "default": 2,
+        "minimum": 1,
+        "maximum": 5,
+        "description": "Exponential multiplier applied to retry delay on consecutive failures (e.g., 2 = 5s, 10s, 20s, 40s... up to max delay)."
+      },
+      "commandMaxRetries": {
+        "title": "Command Retries",
+        "type": "integer",
+        "default": 3,
+        "minimum": 0,
+        "maximum": 10,
+        "description": "Number of retry attempts when sending a HomeKit control command if the spa Wi-Fi adapter is busy or momentarily unreachable."
+      },
+      "hasJet1": {
+        "title": "Enable Jet 1",
+        "type": "boolean",
+        "default": true
+      },
+      "hasJet2": {
+        "title": "Enable Jet 2",
+        "type": "boolean",
+        "default": true
+      },
+      "hasJet3": {
+        "title": "Enable Jet 3",
+        "type": "boolean",
+        "default": false
+      },
+      "hasBlower": {
+        "title": "Enable Blower",
+        "type": "boolean",
+        "default": true
+      },
+      "hasLights": {
+        "title": "Enable RGB Lights",
+        "type": "boolean",
+        "default": true
+      }
+    }
+  }
+}

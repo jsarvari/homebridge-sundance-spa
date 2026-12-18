@@ -1,0 +1,95 @@
+# homebridge-sundance-spa
+
+A [Homebridge](https://homebridge.io) plugin for **Sundance Spas** equipped with the **SunSmart 2.0** (Jacuzzi ProLink-compatible) local Wi-Fi module over TCP port `4257`.
+
+## Features
+
+- **Thermostat** — Current water temperature, target temperature (`60°F–104°F`), and heating state
+- **Jets & Blower** — Individual HomeKit switches for Jet 1, Jet 2, optional Jet 3, and Blower
+- **RGB Spa Lights** — On/Off, Brightness (quantized to Sundance's native `0 / 20 / 40 / 60 / 80 / 100%` steps), and Color presets (White, Red, Orange, Green, Aqua, Blue, Violet) — **preserving the current dimmer level when changing colors**
+- **Resilient Wi-Fi Recovery & Configurable Backoff** — Spa Wi-Fi modules are notoriously intermittent; this plugin **never stops retrying** after a fixed number of failures. Instead, it uses a configurable capped exponential backoff with jitter and automatically recovers as soon as the spa comes back online (including a stale-socket watchdog in persistent mode)
+- **App-Friendly Polling Mode** — Because the SunSmart 2.0 Wi-Fi module only permits a single TCP connection at a time, polling mode connects briefly to refresh state and immediately disconnects so the official SunSmart 2.0 mobile app remains usable
+
+## Installation
+
+### Directly from GitHub
+```bash
+npm install -g github:<your-github-username>/homebridge-sundance-spa
+```
+
+### Local Development / Build
+```bash
+git clone https://github.com/<your-github-username>/homebridge-sundance-spa.git
+cd homebridge-sundance-spa
+npm install
+npm run build
+npm test
+npm link
+```
+
+## Configuration
+
+Add the `SundanceSpa` platform to your Homebridge `config.json` (or configure it via the Homebridge Config UI X settings form):
+
+```json
+{
+  "platforms": [
+    {
+      "platform": "SundanceSpa",
+      "name": "Sundance Spa",
+      "host": "192.168.86.108",
+      "port": 4257,
+      "pollIntervalSeconds": 30,
+      "persistentConnection": false,
+      "connectTimeoutSeconds": 8,
+      "retryInitialDelaySeconds": 5,
+      "retryMaxDelaySeconds": 300,
+      "retryBackoffMultiplier": 2,
+      "commandMaxRetries": 3,
+      "hasJet1": true,
+      "hasJet2": true,
+      "hasJet3": false,
+      "hasBlower": true,
+      "hasLights": true
+    }
+  ]
+}
+```
+
+### Configuration Options
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `name` | `"Sundance Spa"` | Display name in HomeKit |
+| `host` | *(required)* | Local IP address of the SunSmart 2.0 Wi-Fi module |
+| `port` | `4257` | Local TCP port of the Wi-Fi module |
+| `pollIntervalSeconds` | `30` | Interval (in seconds) between brief status polls when `persistentConnection` is `false` |
+| `persistentConnection` | `false` | Keep a continuous TCP connection open for instant updates (locks out the SunSmart 2.0 mobile app while connected) |
+| `connectTimeoutSeconds` | `8` | Per-attempt TCP connection / frame timeout |
+| `retryInitialDelaySeconds` | `5` | Initial wait before retrying after a connection failure |
+| `retryMaxDelaySeconds` | `300` | Maximum backoff wait (seconds) during extended Wi-Fi outages; the plugin continues retrying indefinitely |
+| `retryBackoffMultiplier` | `2` | Exponential multiplier applied on consecutive failures (`initial * multiplier^(n-1)`, capped at `retryMaxDelaySeconds`) |
+| `commandMaxRetries` | `3` | Retry attempts for an interactive HomeKit control command when the Wi-Fi adapter is momentarily busy |
+| `hasJet1` / `hasJet2` / `hasJet3` / `hasBlower` / `hasLights` | `true` (`hasJet3`: `false`) | Enable or hide individual spa accessories in HomeKit |
+
+## Protocol Summary
+
+Sundance SunSmart 2.0 uses `0x7e`-delimited frames with Balboa CRC-8 (`poly=0x07, init=0x02, xorOut=0x02`):
+- **Status broadcast (`ff af 16`)**: clock, current/target temperature, ClearRay/circulation pump, Jet 1/2/3, blower, heating state
+- **Lighting broadcast (`ff af 23`)**: color preset code, brightness (`0–100`), RGB levels
+- **Pump/Blower toggle (`0a bf 17 <code>`)**: `0x04` Jet 1, `0x05` Jet 2, `0x06` Jet 3, `0x0c` Blower
+- **Set target temperature (`0a bf 20 <tempF>`)**
+- **Light color & brightness (`0a bf 21 ...`)**: color preset (`0x1f`) and quantized brightness (`0x2f`)
+
+## Acknowledgments & Reference Projects
+
+This plugin would not have been possible without the reverse-engineering and open-source work of the following projects:
+
+- **[vincedarley/homebridge-plugin-bwaspa](https://github.com/vincedarley/homebridge-plugin-bwaspa)** — Inspiration and Homebridge plugin architecture for controlling Wi-Fi-enabled spas in HomeKit.
+- **[dhmsjs/pyjacuzzi](https://github.com/dhmsjs/pyjacuzzi)** — Reverse-engineered Jacuzzi ProLink / Sundance SunSmart 2.0 wire protocol documentation (`ProlinkMessageTypes.txt`), including `ff af 16` status frames, `ff af 23` lighting frames, and `0a bf 17` / `0a bf 20` / `0a bf 21` command formats.
+- **[jackbrown1993/Jacuzzi-RS485](https://github.com/jackbrown1993/Jacuzzi-RS485)** — Community reference for Jacuzzi/Sundance RS-485 and TCP port `4257` local integration.
+- **[garbled1/pybalboa](https://github.com/garbled1/pybalboa)** and **[ccutrer/balboa_worldwide_app](https://github.com/ccutrer/balboa_worldwide_app)** — Foundational Balboa framing and CRC-8 checksum specifications.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

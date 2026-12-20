@@ -25,6 +25,7 @@ export interface SundanceSpaConfig extends PlatformConfig {
   retryMaxDelaySeconds?: number;
   retryBackoffMultiplier?: number;
   commandMaxRetries?: number;
+  quietReconnectLogs?: boolean;
   hasJet1?: boolean;
   hasJet2?: boolean;
   hasJet3?: boolean;
@@ -78,6 +79,7 @@ export class SundanceSpaPlatform implements DynamicPlatformPlugin {
       pollIntervalSeconds,
       persistentConnection,
       connectTimeoutMs,
+      quietReconnectLogs: cfg.quietReconnectLogs ?? true,
       retryPolicy: {
         initialDelayMs: Math.max(1, cfg.retryInitialDelaySeconds ?? 5) * 1000,
         maxDelayMs: Math.max(10, cfg.retryMaxDelaySeconds ?? 300) * 1000,

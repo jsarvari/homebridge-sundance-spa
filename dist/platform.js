@@ -46,6 +46,7 @@ class SundanceSpaPlatform {
             pollIntervalSeconds,
             persistentConnection,
             connectTimeoutMs,
+            quietReconnectLogs: cfg.quietReconnectLogs ?? true,
             retryPolicy: {
                 initialDelayMs: Math.max(1, cfg.retryInitialDelaySeconds ?? 5) * 1000,
                 maxDelayMs: Math.max(10, cfg.retryMaxDelaySeconds ?? 300) * 1000,

@@ -51,6 +51,7 @@ export interface SundanceClientOptions {
   connectTimeoutMs?: number;
   inactivityTimeoutMs?: number;
   freshnessWindowMs?: number;
+  quietReconnectLogs?: boolean;
   retryPolicy?: Partial<RetryBackoffPolicy>;
   log?: {
     info: (msg: string) => void;
@@ -71,13 +72,16 @@ export class SundanceClient extends EventEmitter {
   private persistentMode: boolean;
   private lastFrameAt = 0;
   private consecutiveFailures = 0;
+  private hasConnectedOnce = false;
   private readonly retryPolicy: RetryBackoffPolicy;
   private readonly freshnessWindowMs: number;
+  private readonly quietReconnectLogs: boolean;
 
   constructor(private readonly options: SundanceClientOptions) {
     super();
     this.persistentMode = options.persistentConnection;
     this.freshnessWindowMs = options.freshnessWindowMs ?? 3_000;
+    this.quietReconnectLogs = options.quietReconnectLogs ?? true;
     this.retryPolicy = {
       ...DEFAULT_RETRY_POLICY,
       ...options.retryPolicy,
@@ -344,11 +348,17 @@ export class SundanceClient extends EventEmitter {
   }
 
   private recordSuccess(): void {
-    if (this.consecutiveFailures > 0) {
-      this.options.log?.info(
-        `Recovered connection to Sundance Spa at ${this.options.host}:${this.options.port} after ${this.consecutiveFailures} failed attempt(s).`,
-      );
-      this.consecutiveFailures = 0;
+    const hadFailures = this.consecutiveFailures;
+    this.consecutiveFailures = 0;
+    this.hasConnectedOnce = true;
+
+    if (hadFailures > 0) {
+      const msg = `Recovered connection to Sundance Spa at ${this.options.host}:${this.options.port} after ${hadFailures} failed attempt(s).`;
+      if (!this.quietReconnectLogs || hadFailures >= 5) {
+        this.options.log?.info(msg);
+      } else {
+        this.options.log?.debug(msg);
+      }
     }
   }
 
@@ -358,7 +368,11 @@ export class SundanceClient extends EventEmitter {
     const nextDelayMs = computeBackoffDelayMs(this.consecutiveFailures, this.retryPolicy, jitter);
     const delaySec = Math.round(nextDelayMs / 1000);
 
-    if (this.consecutiveFailures === 1 || this.consecutiveFailures % 10 === 0) {
+    const shouldWarn = this.quietReconnectLogs
+      ? this.consecutiveFailures === 5 || (this.consecutiveFailures > 5 && (this.consecutiveFailures - 5) % 10 === 0)
+      : this.consecutiveFailures === 1 || this.consecutiveFailures % 10 === 0;
+
+    if (shouldWarn) {
       this.options.log?.warn(
         `Unable to reach Sundance Spa (${reason}) [attempt #${this.consecutiveFailures}]. Will keep retrying (next attempt in ${delaySec}s).`,
       );
@@ -398,9 +412,12 @@ export class SundanceClient extends EventEmitter {
     sock.setTimeout(inactivityMs);
 
     sock.on('connect', () => {
-      this.options.log?.info(
-        `Connected persistently to Sundance Spa at ${this.options.host}:${this.options.port}`,
-      );
+      const msg = `Connected persistently to Sundance Spa at ${this.options.host}:${this.options.port}`;
+      if (!this.quietReconnectLogs || !this.hasConnectedOnce || this.consecutiveFailures >= 5) {
+        this.options.log?.info(msg);
+      } else {
+        this.options.log?.debug(msg);
+      }
     });
 
     sock.on('data', (chunk) => {
@@ -416,9 +433,12 @@ export class SundanceClient extends EventEmitter {
     });
 
     sock.on('timeout', () => {
-      this.options.log?.warn(
-        `No data from Sundance Spa for ${Math.round(inactivityMs / 1000)}s; recycling stale TCP connection.`,
-      );
+      const msg = `No data from Sundance Spa for ${Math.round(inactivityMs / 1000)}s; recycling stale TCP connection.`;
+      if (this.quietReconnectLogs) {
+        this.options.log?.debug(msg);
+      } else {
+        this.options.log?.warn(msg);
+      }
       sock.destroy();
     });
 

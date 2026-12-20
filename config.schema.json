@@ -82,6 +82,12 @@
         "maximum": 10,
         "description": "Number of retry attempts when sending a HomeKit control command if the spa Wi-Fi adapter is busy or momentarily unreachable."
       },
+      "quietReconnectLogs": {
+        "title": "Quiet Routine Reconnect Logs",
+        "type": "boolean",
+        "default": true,
+        "description": "SunSmart 2.0 Wi-Fi modules routinely reset local TCP sessions every ~15 minutes. When enabled, brief reconnects are logged at debug level and warnings only appear after 5+ consecutive failures. Disable for verbose connection debugging."
+      },
       "hasJet1": {
         "title": "Enable Jet 1",
         "type": "boolean",

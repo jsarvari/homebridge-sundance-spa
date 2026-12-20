@@ -13,6 +13,7 @@ export interface SundanceSpaConfig extends PlatformConfig {
     retryMaxDelaySeconds?: number;
     retryBackoffMultiplier?: number;
     commandMaxRetries?: number;
+    quietReconnectLogs?: boolean;
     hasJet1?: boolean;
     hasJet2?: boolean;
     hasJet3?: boolean;

@@ -62,6 +62,7 @@ Add the `SundanceSpa` platform to your Homebridge `config.json` (or configure it
       "retryMaxDelaySeconds": 300,
       "retryBackoffMultiplier": 2,
       "commandMaxRetries": 3,
+      "quietReconnectLogs": true,
       "hasJet1": true,
       "hasJet2": true,
       "hasJet3": false,
@@ -87,6 +88,7 @@ Add the `SundanceSpa` platform to your Homebridge `config.json` (or configure it
 | `retryMaxDelaySeconds` | `300` | Maximum backoff wait (seconds) during extended Wi-Fi outages; the plugin continues retrying indefinitely |
 | `retryBackoffMultiplier` | `2` | Exponential multiplier applied on consecutive failures (`initial * multiplier^(n-1)`, capped at `retryMaxDelaySeconds`) |
 | `commandMaxRetries` | `3` | Retry attempts for an interactive HomeKit control command when the Wi-Fi adapter is momentarily busy |
+| `quietReconnectLogs` | `true` | Suppresses routine ~15-minute Wi-Fi adapter reconnect chatter to `debug` level (warns only after 5+ consecutive failures); set to `false` for verbose connection debugging |
 | `hasJet1` / `hasJet2` / `hasJet3` / `hasBlower` / `hasLights` | `true` (`hasJet3`: `false`) | Enable or hide individual spa accessories in HomeKit |
 
 ## Protocol Summary

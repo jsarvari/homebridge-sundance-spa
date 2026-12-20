@@ -1,5 +1,17 @@
 # Deployment & Release Notes
 
+## v0.2.2 — Configurable Quiet Reconnect Logging
+
+### Summary
+Reduces routine Homebridge log noise caused by the SunSmart 2.0 Wi-Fi adapter's built-in ~15-minute TCP session reset, with a configuration toggle to re-enable verbose connection logs for debugging.
+
+### Details
+- Added `quietReconnectLogs` option (default: `true`) to `config.schema.json`, `platform.ts`, `sundanceClient.ts`, and `README.md`.
+- When enabled (`true`), brief routine recycles and retries (<5 consecutive failures) are logged at `debug` level; warnings and recovery notices are logged only when an outage persists for 5+ consecutive attempts.
+- When disabled (`false`), every stale-socket recycle, disconnect, retry, and recovery logs at `warn`/`info` level for troubleshooting Wi-Fi issues.
+
+---
+
 ## v0.2.1 — Direct GitHub Install Fix, Apple Home / Siri Tips & Automated npm Publishing
 
 ### Summary

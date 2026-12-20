@@ -20,6 +20,7 @@ export interface SundanceClientOptions {
     connectTimeoutMs?: number;
     inactivityTimeoutMs?: number;
     freshnessWindowMs?: number;
+    quietReconnectLogs?: boolean;
     retryPolicy?: Partial<RetryBackoffPolicy>;
     log?: {
         info: (msg: string) => void;
@@ -40,8 +41,10 @@ export declare class SundanceClient extends EventEmitter {
     private persistentMode;
     private lastFrameAt;
     private consecutiveFailures;
+    private hasConnectedOnce;
     private readonly retryPolicy;
     private readonly freshnessWindowMs;
+    private readonly quietReconnectLogs;
     constructor(options: SundanceClientOptions);
     getState(): CombinedSpaState;
     getConsecutiveFailures(): number;

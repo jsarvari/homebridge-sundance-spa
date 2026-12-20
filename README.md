@@ -2,6 +2,10 @@
 
 A [Homebridge](https://homebridge.io) plugin for **Sundance Spas** equipped with the **SunSmart 2.0** (Jacuzzi ProLink-compatible) local Wi-Fi module over TCP port `4257`.
 
+## Background
+
+Following the forced migration to the Sunsmart 2.0 app, my hot tub lost blower control functionality. After several unsuccessful attempts to get substantive support—receiving only boilerplate troubleshooting to reinstall the app—I decided to cancel the annual subscription and take matters into my own hands. This adapter builds on the foundational work of others in the community to restore reliable, local and remote control without ongoing fees.
+
 ## Features
 
 - **Thermostat** — Current water temperature, target temperature (`60°F–104°F`), and heating state

@@ -1,5 +1,15 @@
 # Deployment & Release Notes
 
+## Unreleased
+
+### Summary
+Adds project background note to the README.
+
+### Details
+- Added a **Background** section to `README.md` explaining the motivation behind building this subscription-free local Homebridge adapter after losing blower control in the SunSmart 2.0 app.
+
+---
+
 ## v0.2.2 — Configurable Quiet Reconnect Logging
 
 ### Summary

@@ -137,6 +137,9 @@ class SundanceClient extends events_1.EventEmitter {
     async sendToggle(code) {
         await this.sendCommandWithRetry((0, protocol_1.buildToggleCommand)(code));
     }
+    async sendSetHeatMode(mode) {
+        await this.sendCommandWithRetry((0, protocol_1.buildSetHeatModeCommand)(mode));
+    }
     async sendSetTempF(tempF) {
         await this.sendCommandWithRetry((0, protocol_1.buildSetTempCommand)(tempF));
     }

@@ -5,7 +5,16 @@ export const PUMP_CODE = {
   JET_2: 0x05,
   JET_3: 0x06,
   BLOWER: 0x0c,
+  FILTER_BOOST: 0x0d,
 } as const;
+
+export const HEAT_MODE = {
+  AUTO: 0x00,
+  ECO: 0x01,
+  DAY: 0x02,
+} as const;
+
+export type HeatModeValue = (typeof HEAT_MODE)[keyof typeof HEAT_MODE];
 
 export const LIGHT_COLOR = {
   OFF: 0x00,
@@ -16,7 +25,23 @@ export const LIGHT_COLOR = {
   RED: 0x06,
   VIOLET: 0x07,
   AQUA: 0x09,
+  SLOW_BLEND: 0x7f,
+  BLEND: 0x80,
 } as const;
+
+export const MAINTENANCE_MAX_DAYS = {
+  CLEARRAY: 365,
+  WATER: 180,
+  OUTER_FILTER: 180,
+  INNER_FILTER: 90,
+} as const;
+
+export interface MaintenanceTimers {
+  clearRayDays: number;
+  waterDays: number;
+  outerFilterDays: number;
+  innerFilterDays: number;
+}
 
 export interface SpaStatus {
   hour: number;
@@ -29,11 +54,18 @@ export interface SpaStatus {
   jet3On: boolean;
   blowerOn: boolean;
   heating: boolean;
+  filterBoostOn: boolean;
+  primaryFilterOn: boolean;
+  uvOn: boolean;
+  heatMode: HeatModeValue;
+  errorCode: number;
+  maintenance: MaintenanceTimers;
   rawStatusHex: string;
 }
 
 export interface LightStatus {
   on: boolean;
+  blendOn: boolean;
   colorCode: number;
   brightness: number; // 0..100
   r: number;
@@ -74,6 +106,10 @@ export function buildFrame(payload: number[]): Buffer {
 
 export function buildToggleCommand(code: number): Buffer {
   return buildFrame([0x0a, 0xbf, 0x17, code & 0xff]);
+}
+
+export function buildSetHeatModeCommand(mode: HeatModeValue): Buffer {
+  return buildFrame([0x0a, 0xbf, 0x1a, mode & 0xff]);
 }
 
 export function buildSetTempCommand(tempF: number): Buffer {
@@ -147,6 +183,74 @@ export function cToF(c: number): number {
 }
 
 /**
+ * Returns true if the error code represents an operational/hardware fault
+ * (as opposed to 0 = OK or 1/2/3/21 = routine maintenance reminders).
+ */
+export function isFaultErrorCode(code: number): boolean {
+  if (code === 0 || code === 1 || code === 2 || code === 3 || code === 21) {
+    return false;
+  }
+  // Codes 4..10 and 14 are treated as invalid/ignored by the ProLink app
+  if ((code >= 4 && code <= 10) || code === 14) {
+    return false;
+  }
+  return code >= 11 && code <= 32;
+}
+
+export function describeErrorCode(code: number): string {
+  switch (code) {
+    case 0:
+      return 'OK';
+    case 1:
+      return 'Clean or replace ProClarity / ProClear filters';
+    case 2:
+      return 'Drain and refill spa water';
+    case 3:
+      return 'Replace ClearRay UV bulb';
+    case 11:
+      return 'Flow switch malfunctioning open (heater disabled)';
+    case 12:
+      return 'Flow switch malfunctioning closed (heater disabled)';
+    case 13:
+    case 15:
+    case 16:
+    case 17:
+    case 18:
+      return 'Temperature sensor fault (heater disabled)';
+    case 19:
+    case 20:
+      return 'Controller temperature exceeded limits';
+    case 21:
+      return 'Replace ProClarity Depth filter';
+    case 22:
+    case 23:
+    case 28:
+    case 29:
+      return 'Water temperature above safe limits (spa deactivated)';
+    case 24:
+      return 'Shorted flow switch on start-up';
+    case 25:
+      return 'Shorted flow switch and freeze condition detected';
+    case 26:
+      return 'Spa water >20°F below setpoint (heating)';
+    case 27:
+      return 'Potential freeze condition detected';
+    case 30:
+    case 31:
+      return 'Light sensor fault';
+    case 32:
+      return 'Stereo communication fault';
+    default:
+      return `Unknown error code (${code})`;
+  }
+}
+
+export function daysToLifePercent(daysRemaining: number, maxDays: number): number {
+  if (maxDays <= 0) return 0;
+  return Math.max(0, Math.min(100, Math.round((daysRemaining / maxDays) * 100)));
+}
+
+/**
  * Extract valid 0x7e-delimited frames from a rolling buffer.
  */
 export function extractFrames(buf: Buffer): { frames: Buffer[]; remainder: Buffer } {
@@ -193,8 +297,18 @@ export function parseStatusFrame(frame: Buffer): SpaStatus | null {
   if (frame.length < 39 || frame[2] !== 0xff || frame[3] !== 0xaf || frame[4] !== 0x16) {
     return null;
   }
+  const modeByte = frame[10];
+  const rawHeatMode = (modeByte >> 4) & 0x03;
+  const heatMode: HeatModeValue =
+    rawHeatMode === HEAT_MODE.ECO
+      ? HEAT_MODE.ECO
+      : rawHeatMode === HEAT_MODE.DAY
+        ? HEAT_MODE.DAY
+        : HEAT_MODE.AUTO;
+
   const pumpsByte = frame[15];
   const flagsByte = frame[16];
+
   return {
     hour: frame[5],
     minute: frame[6],
@@ -206,6 +320,17 @@ export function parseStatusFrame(frame: Buffer): SpaStatus | null {
     jet3On: (pumpsByte & 0xc0) !== 0,
     blowerOn: (flagsByte & 0x08) !== 0,
     heating: (flagsByte & 0x01) !== 0,
+    uvOn: (flagsByte & 0x06) !== 0,
+    primaryFilterOn: (flagsByte & 0x10) !== 0,
+    filterBoostOn: (flagsByte & 0x60) !== 0,
+    heatMode,
+    errorCode: frame[11],
+    maintenance: {
+      clearRayDays: frame.readUInt16BE(24),
+      waterDays: frame.readUInt16BE(26),
+      outerFilterDays: frame.readUInt16BE(28),
+      innerFilterDays: frame.readUInt16BE(30),
+    },
     rawStatusHex: frame.toString('hex'),
   };
 }
@@ -224,6 +349,7 @@ export function parseLightFrame(frame: Buffer): LightStatus | null {
   const b = frame[10];
   return {
     on: brightness > 0 || colorCode !== 0,
+    blendOn: (colorCode === LIGHT_COLOR.BLEND || colorCode === LIGHT_COLOR.SLOW_BLEND) && brightness > 0,
     colorCode,
     brightness,
     r,

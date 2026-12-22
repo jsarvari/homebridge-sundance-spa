@@ -31,6 +31,11 @@ export interface SundanceSpaConfig extends PlatformConfig {
   hasJet3?: boolean;
   hasBlower?: boolean;
   hasLights?: boolean;
+  hasFilterBoost?: boolean;
+  hasHeatMode?: boolean;
+  hasErrorSensor?: boolean;
+  hasFilterMaintenance?: boolean;
+  hasLightBlend?: boolean;
 }
 
 export class SundanceSpaPlatform implements DynamicPlatformPlugin {

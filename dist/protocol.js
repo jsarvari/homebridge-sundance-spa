@@ -1,9 +1,10 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.LIGHT_COLOR = exports.PUMP_CODE = exports.FRAME_DELIMITER = void 0;
+exports.MAINTENANCE_MAX_DAYS = exports.LIGHT_COLOR = exports.HEAT_MODE = exports.PUMP_CODE = exports.FRAME_DELIMITER = void 0;
 exports.calcCrc8 = calcCrc8;
 exports.buildFrame = buildFrame;
 exports.buildToggleCommand = buildToggleCommand;
+exports.buildSetHeatModeCommand = buildSetHeatModeCommand;
 exports.buildSetTempCommand = buildSetTempCommand;
 exports.quantizeBrightness = quantizeBrightness;
 exports.buildLightBrightnessCommand = buildLightBrightnessCommand;
@@ -12,6 +13,9 @@ exports.hueToLightColorCode = hueToLightColorCode;
 exports.lightColorCodeToHueSat = lightColorCodeToHueSat;
 exports.fToC = fToC;
 exports.cToF = cToF;
+exports.isFaultErrorCode = isFaultErrorCode;
+exports.describeErrorCode = describeErrorCode;
+exports.daysToLifePercent = daysToLifePercent;
 exports.extractFrames = extractFrames;
 exports.parseStatusFrame = parseStatusFrame;
 exports.parseLightFrame = parseLightFrame;
@@ -21,6 +25,12 @@ exports.PUMP_CODE = {
     JET_2: 0x05,
     JET_3: 0x06,
     BLOWER: 0x0c,
+    FILTER_BOOST: 0x0d,
+};
+exports.HEAT_MODE = {
+    AUTO: 0x00,
+    ECO: 0x01,
+    DAY: 0x02,
 };
 exports.LIGHT_COLOR = {
     OFF: 0x00,
@@ -31,6 +41,14 @@ exports.LIGHT_COLOR = {
     RED: 0x06,
     VIOLET: 0x07,
     AQUA: 0x09,
+    SLOW_BLEND: 0x7f,
+    BLEND: 0x80,
+};
+exports.MAINTENANCE_MAX_DAYS = {
+    CLEARRAY: 365,
+    WATER: 180,
+    OUTER_FILTER: 180,
+    INNER_FILTER: 90,
 };
 /**
  * Balboa/Sundance CRC-8 (poly=0x07, init=0x02, xorOut=0x02).
@@ -57,6 +75,9 @@ function buildFrame(payload) {
 }
 function buildToggleCommand(code) {
     return buildFrame([0x0a, 0xbf, 0x17, code & 0xff]);
+}
+function buildSetHeatModeCommand(mode) {
+    return buildFrame([0x0a, 0xbf, 0x1a, mode & 0xff]);
 }
 function buildSetTempCommand(tempF) {
     const clamped = Math.max(60, Math.min(104, Math.round(tempF)));
@@ -128,6 +149,72 @@ function cToF(c) {
     return Math.round((c * 9) / 5 + 32);
 }
 /**
+ * Returns true if the error code represents an operational/hardware fault
+ * (as opposed to 0 = OK or 1/2/3/21 = routine maintenance reminders).
+ */
+function isFaultErrorCode(code) {
+    if (code === 0 || code === 1 || code === 2 || code === 3 || code === 21) {
+        return false;
+    }
+    // Codes 4..10 and 14 are treated as invalid/ignored by the ProLink app
+    if ((code >= 4 && code <= 10) || code === 14) {
+        return false;
+    }
+    return code >= 11 && code <= 32;
+}
+function describeErrorCode(code) {
+    switch (code) {
+        case 0:
+            return 'OK';
+        case 1:
+            return 'Clean or replace ProClarity / ProClear filters';
+        case 2:
+            return 'Drain and refill spa water';
+        case 3:
+            return 'Replace ClearRay UV bulb';
+        case 11:
+            return 'Flow switch malfunctioning open (heater disabled)';
+        case 12:
+            return 'Flow switch malfunctioning closed (heater disabled)';
+        case 13:
+        case 15:
+        case 16:
+        case 17:
+        case 18:
+            return 'Temperature sensor fault (heater disabled)';
+        case 19:
+        case 20:
+            return 'Controller temperature exceeded limits';
+        case 21:
+            return 'Replace ProClarity Depth filter';
+        case 22:
+        case 23:
+        case 28:
+        case 29:
+            return 'Water temperature above safe limits (spa deactivated)';
+        case 24:
+            return 'Shorted flow switch on start-up';
+        case 25:
+            return 'Shorted flow switch and freeze condition detected';
+        case 26:
+            return 'Spa water >20°F below setpoint (heating)';
+        case 27:
+            return 'Potential freeze condition detected';
+        case 30:
+        case 31:
+            return 'Light sensor fault';
+        case 32:
+            return 'Stereo communication fault';
+        default:
+            return `Unknown error code (${code})`;
+    }
+}
+function daysToLifePercent(daysRemaining, maxDays) {
+    if (maxDays <= 0)
+        return 0;
+    return Math.max(0, Math.min(100, Math.round((daysRemaining / maxDays) * 100)));
+}
+/**
  * Extract valid 0x7e-delimited frames from a rolling buffer.
  */
 function extractFrames(buf) {
@@ -172,6 +259,13 @@ function parseStatusFrame(frame) {
     if (frame.length < 39 || frame[2] !== 0xff || frame[3] !== 0xaf || frame[4] !== 0x16) {
         return null;
     }
+    const modeByte = frame[10];
+    const rawHeatMode = (modeByte >> 4) & 0x03;
+    const heatMode = rawHeatMode === exports.HEAT_MODE.ECO
+        ? exports.HEAT_MODE.ECO
+        : rawHeatMode === exports.HEAT_MODE.DAY
+            ? exports.HEAT_MODE.DAY
+            : exports.HEAT_MODE.AUTO;
     const pumpsByte = frame[15];
     const flagsByte = frame[16];
     return {
@@ -185,6 +279,17 @@ function parseStatusFrame(frame) {
         jet3On: (pumpsByte & 0xc0) !== 0,
         blowerOn: (flagsByte & 0x08) !== 0,
         heating: (flagsByte & 0x01) !== 0,
+        uvOn: (flagsByte & 0x06) !== 0,
+        primaryFilterOn: (flagsByte & 0x10) !== 0,
+        filterBoostOn: (flagsByte & 0x60) !== 0,
+        heatMode,
+        errorCode: frame[11],
+        maintenance: {
+            clearRayDays: frame.readUInt16BE(24),
+            waterDays: frame.readUInt16BE(26),
+            outerFilterDays: frame.readUInt16BE(28),
+            innerFilterDays: frame.readUInt16BE(30),
+        },
         rawStatusHex: frame.toString('hex'),
     };
 }
@@ -202,6 +307,7 @@ function parseLightFrame(frame) {
     const b = frame[10];
     return {
         on: brightness > 0 || colorCode !== 0,
+        blendOn: (colorCode === exports.LIGHT_COLOR.BLEND || colorCode === exports.LIGHT_COLOR.SLOW_BLEND) && brightness > 0,
         colorCode,
         brightness,
         r,

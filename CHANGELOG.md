@@ -1,12 +1,17 @@
 # Deployment & Release Notes
 
-## Unreleased
+## v0.3.0 — Filter Boost, Heat Mode Selector, Fault Alerts, Maintenance Timers & Light Blend Mode
 
 ### Summary
-Adds project background note to the README.
+Adds five new configurable HomeKit features—Filter Boost, Heat Mode selector (`Auto` / `Eco` / `Day`), Spa Error/Fault Alert sensor, native Filter/ClearRay Maintenance indicators, and Light Blend Mode—plus the project background section in the README.
 
 ### Details
-- Added a **Background** section to `README.md` explaining the motivation behind building this subscription-free local Homebridge adapter after losing blower control in the SunSmart 2.0 app.
+- **Filter Boost (`hasFilterBoost`)**: Optional HomeKit switch (`0a bf 17 0d`) synced with secondary filtration status.
+- **Heat Mode Selector (`hasHeatMode`)**: Optional mutually-exclusive HomeKit switches (`Heat Mode Auto`, `Heat Mode Eco`, `Heat Mode Day`) linked to the Thermostat (`0a bf 1a 00/01/02`).
+- **Spa Error / Fault Alert (`hasErrorSensor`)**: Optional HomeKit Contact Sensor that opens on operational/hardware fault codes (flow switch, temperature sensor, overheat, freeze) and logs human-readable fault descriptions.
+- **Filter & ClearRay Maintenance (`hasFilterMaintenance`)**: Optional native HomeKit `FilterMaintenance` services for Outer Filter, Inner Filter, ClearRay UV Bulb, and Water Change decoded from `ff af 16` countdown timers.
+- **Light Blend Mode (`hasLightBlend`)**: Optional HomeKit switch to trigger multicolor Light Blend cycling (`0x80`) while preserving current dimmer level.
+- **README**: Added a **Background** section explaining the motivation behind building this subscription-free local Homebridge adapter after losing blower control in the SunSmart 2.0 app.
 
 ---
 

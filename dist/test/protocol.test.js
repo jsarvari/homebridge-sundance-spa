@@ -20,6 +20,12 @@ const protocol_1 = require("../protocol");
     strict_1.default.equal(status.jet1On, false);
     strict_1.default.equal(status.jet2On, false);
     strict_1.default.equal(status.blowerOn, false);
+    strict_1.default.equal(status.heatMode, protocol_1.HEAT_MODE.AUTO);
+    strict_1.default.equal(status.errorCode, 0);
+    strict_1.default.equal(status.maintenance.clearRayDays, 315);
+    strict_1.default.equal(status.maintenance.waterDays, 130);
+    strict_1.default.equal(status.maintenance.outerFilterDays, 130);
+    strict_1.default.equal(status.maintenance.innerFilterDays, 40);
 });
 (0, node_test_1.default)('parses live Jet 1 on, Jet 2 on, and Blower on frames', () => {
     const jet1 = (0, protocol_1.parseStatusFrame)(Buffer.from('7e25ffaf160f09700c1a420062fa610a14010200006c011e013b0082008200280000000000437e', 'hex'));
@@ -48,8 +54,23 @@ const protocol_1 = require("../protocol");
 });
 (0, node_test_1.default)('builds valid CRC-8 Sundance command frames', () => {
     strict_1.default.equal((0, protocol_1.buildToggleCommand)(protocol_1.PUMP_CODE.JET_1).toString('hex'), '7e060abf17049c7e');
+    strict_1.default.equal((0, protocol_1.buildToggleCommand)(protocol_1.PUMP_CODE.FILTER_BOOST).toString('hex'), '7e060abf170da37e');
+    const ecoCmd = (0, protocol_1.buildSetHeatModeCommand)(protocol_1.HEAT_MODE.ECO);
+    strict_1.default.equal((0, protocol_1.extractFrames)(ecoCmd).frames.length, 1);
+    strict_1.default.deepEqual([...ecoCmd.subarray(2, 6)], [0x0a, 0xbf, 0x1a, protocol_1.HEAT_MODE.ECO]);
     strict_1.default.equal((0, protocol_1.buildSetTempCommand)(98).toString('hex'), '7e060abf20623b7e');
     strict_1.default.equal((0, protocol_1.buildLightBrightnessCommand)(60).length, 15);
     strict_1.default.equal((0, protocol_1.buildLightColorCommand)(protocol_1.LIGHT_COLOR.RED).length, 15);
+    strict_1.default.equal((0, protocol_1.buildLightColorCommand)(protocol_1.LIGHT_COLOR.BLEND)[6], protocol_1.LIGHT_COLOR.BLEND);
+});
+(0, node_test_1.default)('classifies fault codes and computes maintenance life percentage', () => {
+    strict_1.default.equal((0, protocol_1.isFaultErrorCode)(0), false);
+    strict_1.default.equal((0, protocol_1.isFaultErrorCode)(1), false); // filter reminder, not hardware fault
+    strict_1.default.equal((0, protocol_1.isFaultErrorCode)(3), false); // ClearRay reminder
+    strict_1.default.equal((0, protocol_1.isFaultErrorCode)(11), true); // flow switch fault
+    strict_1.default.equal((0, protocol_1.isFaultErrorCode)(22), true); // overheat
+    strict_1.default.match((0, protocol_1.describeErrorCode)(11), /Flow switch/i);
+    strict_1.default.equal((0, protocol_1.daysToLifePercent)(315, protocol_1.MAINTENANCE_MAX_DAYS.CLEARRAY), 86);
+    strict_1.default.equal((0, protocol_1.daysToLifePercent)(0, protocol_1.MAINTENANCE_MAX_DAYS.OUTER_FILTER), 0);
 });
 //# sourceMappingURL=protocol.test.js.map

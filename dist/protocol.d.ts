@@ -4,7 +4,14 @@ export declare const PUMP_CODE: {
     readonly JET_2: 5;
     readonly JET_3: 6;
     readonly BLOWER: 12;
+    readonly FILTER_BOOST: 13;
 };
+export declare const HEAT_MODE: {
+    readonly AUTO: 0;
+    readonly ECO: 1;
+    readonly DAY: 2;
+};
+export type HeatModeValue = (typeof HEAT_MODE)[keyof typeof HEAT_MODE];
 export declare const LIGHT_COLOR: {
     readonly OFF: 0;
     readonly WHITE: 1;
@@ -14,7 +21,21 @@ export declare const LIGHT_COLOR: {
     readonly RED: 6;
     readonly VIOLET: 7;
     readonly AQUA: 9;
+    readonly SLOW_BLEND: 127;
+    readonly BLEND: 128;
 };
+export declare const MAINTENANCE_MAX_DAYS: {
+    readonly CLEARRAY: 365;
+    readonly WATER: 180;
+    readonly OUTER_FILTER: 180;
+    readonly INNER_FILTER: 90;
+};
+export interface MaintenanceTimers {
+    clearRayDays: number;
+    waterDays: number;
+    outerFilterDays: number;
+    innerFilterDays: number;
+}
 export interface SpaStatus {
     hour: number;
     minute: number;
@@ -26,10 +47,17 @@ export interface SpaStatus {
     jet3On: boolean;
     blowerOn: boolean;
     heating: boolean;
+    filterBoostOn: boolean;
+    primaryFilterOn: boolean;
+    uvOn: boolean;
+    heatMode: HeatModeValue;
+    errorCode: number;
+    maintenance: MaintenanceTimers;
     rawStatusHex: string;
 }
 export interface LightStatus {
     on: boolean;
+    blendOn: boolean;
     colorCode: number;
     brightness: number;
     r: number;
@@ -51,6 +79,7 @@ export declare function calcCrc8(data: Buffer): number;
  */
 export declare function buildFrame(payload: number[]): Buffer;
 export declare function buildToggleCommand(code: number): Buffer;
+export declare function buildSetHeatModeCommand(mode: HeatModeValue): Buffer;
 export declare function buildSetTempCommand(tempF: number): Buffer;
 export declare function quantizeBrightness(percent: number): number;
 export declare function buildLightBrightnessCommand(percent: number): Buffer;
@@ -65,6 +94,13 @@ export declare function lightColorCodeToHueSat(code: number): {
 };
 export declare function fToC(f: number): number;
 export declare function cToF(c: number): number;
+/**
+ * Returns true if the error code represents an operational/hardware fault
+ * (as opposed to 0 = OK or 1/2/3/21 = routine maintenance reminders).
+ */
+export declare function isFaultErrorCode(code: number): boolean;
+export declare function describeErrorCode(code: number): string;
+export declare function daysToLifePercent(daysRemaining: number, maxDays: number): number;
 /**
  * Extract valid 0x7e-delimited frames from a rolling buffer.
  */

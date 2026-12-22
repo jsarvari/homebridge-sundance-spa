@@ -112,6 +112,36 @@
         "title": "Enable RGB Lights",
         "type": "boolean",
         "default": true
+      },
+      "hasLightBlend": {
+        "title": "Enable Light Blend Mode Switch",
+        "type": "boolean",
+        "default": false,
+        "description": "Expose a HomeKit switch to start multicolor Light Blend cycling mode."
+      },
+      "hasFilterBoost": {
+        "title": "Enable Filter Boost Switch",
+        "type": "boolean",
+        "default": false,
+        "description": "Expose a HomeKit switch to toggle the secondary Filter Boost filtration cycle."
+      },
+      "hasHeatMode": {
+        "title": "Enable Heat Mode Selector (Auto / Eco / Day)",
+        "type": "boolean",
+        "default": false,
+        "description": "Expose mutually-exclusive HomeKit selector switches linked to the Thermostat for Auto, Eco, and Day heating modes."
+      },
+      "hasErrorSensor": {
+        "title": "Enable Spa Error / Fault Alert Sensor",
+        "type": "boolean",
+        "default": false,
+        "description": "Expose a HomeKit Contact Sensor that opens when the spa reports an operational or hardware fault (e.g., flow switch, temperature sensor, overheat) so Apple Home can send push notifications."
+      },
+      "hasFilterMaintenance": {
+        "title": "Enable Filter & ClearRay Maintenance Indicators",
+        "type": "boolean",
+        "default": false,
+        "description": "Expose native HomeKit Filter Maintenance services showing remaining life and change alerts for Outer Filter, Inner Filter, ClearRay UV Bulb, and Water Change."
       }
     }
   }

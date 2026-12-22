@@ -2,10 +2,17 @@ import { CharacteristicValue, PlatformAccessory, Service } from 'homebridge';
 import { SundanceSpaConfig, SundanceSpaPlatform } from './platform';
 import {
   CombinedSpaState,
+  HEAT_MODE,
+  HeatModeValue,
+  LIGHT_COLOR,
+  MAINTENANCE_MAX_DAYS,
   PUMP_CODE,
   cToF,
+  daysToLifePercent,
+  describeErrorCode,
   fToC,
   hueToLightColorCode,
+  isFaultErrorCode,
   lightColorCodeToHueSat,
 } from './protocol';
 import { SundanceClient } from './sundanceClient';
@@ -16,12 +23,23 @@ export class SundanceSpaAccessory {
   private readonly jet2Service?: Service;
   private readonly jet3Service?: Service;
   private readonly blowerService?: Service;
+  private readonly filterBoostService?: Service;
+  private readonly heatModeAutoService?: Service;
+  private readonly heatModeEcoService?: Service;
+  private readonly heatModeDayService?: Service;
   private readonly lightService?: Service;
+  private readonly lightBlendService?: Service;
+  private readonly errorSensorService?: Service;
+  private readonly outerFilterService?: Service;
+  private readonly innerFilterService?: Service;
+  private readonly clearRayService?: Service;
+  private readonly waterChangeService?: Service;
   private readonly persistentConnService?: Service;
 
   private pendingHue = 0;
   private pendingSat = 0;
   private lastNonZeroBrightness = 100;
+  private lastLoggedErrorCode = 0;
   private colorDebounceTimer?: NodeJS.Timeout;
 
   constructor(
@@ -81,43 +99,60 @@ export class SundanceSpaAccessory {
       });
 
     // 2. Jet 1, Jet 2, Jet 3, Blower switches
-    if (this.config.hasJet1 !== false) {
-      this.jet1Service = this.setupToggleSwitch(
-        'Jet 1',
-        'jet1',
-        PUMP_CODE.JET_1,
-        () => !!this.client.getState().status?.jet1On,
-      );
-    }
-    if (this.config.hasJet2 !== false) {
-      this.jet2Service = this.setupToggleSwitch(
-        'Jet 2',
-        'jet2',
-        PUMP_CODE.JET_2,
-        () => !!this.client.getState().status?.jet2On,
-      );
-    }
-    if (this.config.hasJet3 === true) {
-      this.jet3Service = this.setupToggleSwitch(
-        'Jet 3',
-        'jet3',
-        PUMP_CODE.JET_3,
-        () => !!this.client.getState().status?.jet3On,
-      );
-    }
-    if (this.config.hasBlower !== false) {
-      this.blowerService = this.setupToggleSwitch(
-        'Blower',
-        'blower',
-        PUMP_CODE.BLOWER,
-        () => !!this.client.getState().status?.blowerOn,
-      );
+    this.jet1Service = this.syncToggleSwitch(
+      this.config.hasJet1 !== false,
+      'Jet 1',
+      'jet1',
+      PUMP_CODE.JET_1,
+      () => !!this.client.getState().status?.jet1On,
+    );
+    this.jet2Service = this.syncToggleSwitch(
+      this.config.hasJet2 !== false,
+      'Jet 2',
+      'jet2',
+      PUMP_CODE.JET_2,
+      () => !!this.client.getState().status?.jet2On,
+    );
+    this.jet3Service = this.syncToggleSwitch(
+      this.config.hasJet3 === true,
+      'Jet 3',
+      'jet3',
+      PUMP_CODE.JET_3,
+      () => !!this.client.getState().status?.jet3On,
+    );
+    this.blowerService = this.syncToggleSwitch(
+      this.config.hasBlower !== false,
+      'Blower',
+      'blower',
+      PUMP_CODE.BLOWER,
+      () => !!this.client.getState().status?.blowerOn,
+    );
+
+    // 3. Optional Filter Boost Switch
+    this.filterBoostService = this.syncToggleSwitch(
+      this.config.hasFilterBoost === true,
+      'Filter Boost',
+      'filter-boost',
+      PUMP_CODE.FILTER_BOOST,
+      () => !!this.client.getState().status?.filterBoostOn,
+    );
+
+    // 4. Optional Heat Mode Selector (3 mutually-exclusive HomeKit switches: Auto / Eco / Day)
+    if (this.config.hasHeatMode === true) {
+      this.heatModeAutoService = this.setupHeatModeSwitch('Heat Mode Auto', 'heat-mode-auto', HEAT_MODE.AUTO);
+      this.heatModeEcoService = this.setupHeatModeSwitch('Heat Mode Eco', 'heat-mode-eco', HEAT_MODE.ECO);
+      this.heatModeDayService = this.setupHeatModeSwitch('Heat Mode Day', 'heat-mode-day', HEAT_MODE.DAY);
+    } else {
+      this.removeServiceIfPresent(Service.Switch, 'heat-mode-auto');
+      this.removeServiceIfPresent(Service.Switch, 'heat-mode-eco');
+      this.removeServiceIfPresent(Service.Switch, 'heat-mode-day');
     }
 
-    // 3. RGB Lights (preserves current dimmer level across On & Color changes)
+    // 5. RGB Lights (preserves current dimmer level across On & Color changes)
+    const existingLightSvc = this.accessory.getServiceById(Service.Lightbulb, 'lights');
     if (this.config.hasLights !== false) {
       this.lightService =
-        this.accessory.getServiceById(Service.Lightbulb, 'lights') ||
+        existingLightSvc ||
         this.accessory.addService(Service.Lightbulb, 'Spa Lights', 'lights');
 
       this.lightService
@@ -127,8 +162,6 @@ export class SundanceSpaAccessory {
           const on = Boolean(value);
           const currentLights = this.client.getState().lights;
           if (on) {
-            // If already on (e.g. HomeKit sends On=true alongside a color tap),
-            // do NOT overwrite the current dimmer level!
             if (currentLights?.on) {
               return;
             }
@@ -174,9 +207,92 @@ export class SundanceSpaAccessory {
           this.pendingSat = value as number;
           this.scheduleColorUpdate();
         });
+    } else if (existingLightSvc) {
+      this.accessory.removeService(existingLightSvc);
     }
 
-    // 4. Optional Persistent Connection Switch (grouped inside the Spa / Thermostat tile)
+    // 6. Optional Light Blend Mode Switch (multicolor cycling)
+    const existingBlendSvc = this.accessory.getServiceById(Service.Switch, 'light-blend');
+    if (this.config.hasLightBlend === true) {
+      this.lightBlendService =
+        existingBlendSvc ||
+        this.accessory.addService(Service.Switch, 'Light Blend Mode', 'light-blend');
+
+      this.lightBlendService
+        .getCharacteristic(Characteristic.On)
+        .onGet(() => !!this.client.getState().lights?.blendOn)
+        .onSet(async (value: CharacteristicValue) => {
+          const on = Boolean(value);
+          if (on) {
+            const currentDimmer = this.getCurrentDimmerLevel();
+            this.platform.log.info(`Enabling spa Light Blend Mode at ${currentDimmer}%`);
+            await this.client.sendLightColor(LIGHT_COLOR.BLEND, currentDimmer);
+          } else {
+            this.platform.log.info('Turning off spa Light Blend Mode');
+            await this.client.sendLightBrightness(0);
+          }
+        });
+    } else if (existingBlendSvc) {
+      this.accessory.removeService(existingBlendSvc);
+    }
+
+    // 7. Optional Spa Error / Fault Alert Sensor (ContactSensor: Open = Active Fault)
+    const existingErrorSvc = this.accessory.getServiceById(Service.ContactSensor, 'spa-error');
+    if (this.config.hasErrorSensor === true) {
+      this.errorSensorService =
+        existingErrorSvc ||
+        this.accessory.addService(Service.ContactSensor, 'Spa Error Alert', 'spa-error');
+
+      this.errorSensorService
+        .getCharacteristic(Characteristic.ContactSensorState)
+        .onGet(() => {
+          const code = this.client.getState().status?.errorCode ?? 0;
+          return isFaultErrorCode(code)
+            ? Characteristic.ContactSensorState.CONTACT_NOT_DETECTED
+            : Characteristic.ContactSensorState.CONTACT_DETECTED;
+        });
+    } else if (existingErrorSvc) {
+      this.accessory.removeService(existingErrorSvc);
+    }
+
+    // 8. Optional Filter & ClearRay Maintenance Services
+    if (this.config.hasFilterMaintenance === true) {
+      this.outerFilterService = this.setupFilterService(
+        'Outer Filter',
+        'filter-outer',
+        () => this.client.getState().status?.maintenance.outerFilterDays,
+        MAINTENANCE_MAX_DAYS.OUTER_FILTER,
+        1,
+      );
+      this.innerFilterService = this.setupFilterService(
+        'Inner Filter',
+        'filter-inner',
+        () => this.client.getState().status?.maintenance.innerFilterDays,
+        MAINTENANCE_MAX_DAYS.INNER_FILTER,
+        21,
+      );
+      this.clearRayService = this.setupFilterService(
+        'ClearRay UV Bulb',
+        'filter-clearray',
+        () => this.client.getState().status?.maintenance.clearRayDays,
+        MAINTENANCE_MAX_DAYS.CLEARRAY,
+        3,
+      );
+      this.waterChangeService = this.setupFilterService(
+        'Water Change',
+        'filter-water',
+        () => this.client.getState().status?.maintenance.waterDays,
+        MAINTENANCE_MAX_DAYS.WATER,
+        2,
+      );
+    } else {
+      this.removeServiceIfPresent(Service.FilterMaintenance, 'filter-outer');
+      this.removeServiceIfPresent(Service.FilterMaintenance, 'filter-inner');
+      this.removeServiceIfPresent(Service.FilterMaintenance, 'filter-clearray');
+      this.removeServiceIfPresent(Service.FilterMaintenance, 'filter-water');
+    }
+
+    // 9. Optional Persistent Connection Switch (grouped inside the Spa / Thermostat tile)
     const existingPersistentSvc = this.accessory.getServiceById(
       Service.Switch,
       'persistent-connection',
@@ -190,7 +306,6 @@ export class SundanceSpaAccessory {
           'persistent-connection',
         );
 
-      // Link to Thermostat service so HomeKit treats them as a cohesive accessory group
       this.thermostatService.addLinkedService(this.persistentConnService);
 
       this.persistentConnService
@@ -218,10 +333,6 @@ export class SundanceSpaAccessory {
     return this.lastNonZeroBrightness > 0 ? this.lastNonZeroBrightness : 100;
   }
 
-  /**
-   * HomeKit sends Hue and Saturation as two separate characteristic writes milliseconds apart.
-   * Debounce them into one color command while preserving the current dimmer level.
-   */
   private scheduleColorUpdate(): void {
     if (this.colorDebounceTimer) {
       clearTimeout(this.colorDebounceTimer);
@@ -234,22 +345,38 @@ export class SundanceSpaAccessory {
         `Setting spa light color code to ${code} (hue=${this.pendingHue}, sat=${this.pendingSat}, keeping brightness=${currentDimmer}%)`,
       );
       this.client.sendLightColor(code, currentDimmer).catch((err) => {
-        this.platform.log.warn(`Failed to set spa light color: ${err instanceof Error ? err.message : String(err)}`);
+        this.platform.log.warn(
+          `Failed to set spa light color: ${err instanceof Error ? err.message : String(err)}`,
+        );
       });
     }, 100);
   }
 
-  private setupToggleSwitch(
+  private removeServiceIfPresent(
+    serviceType: typeof this.platform.Service.Switch | typeof this.platform.Service.FilterMaintenance,
+    subtype: string,
+  ): void {
+    const existing = this.accessory.getServiceById(serviceType, subtype);
+    if (existing) {
+      this.accessory.removeService(existing);
+    }
+  }
+
+  private syncToggleSwitch(
+    enabled: boolean,
     displayName: string,
     subtype: string,
     code: number,
     getState: () => boolean,
-  ): Service {
+  ): Service | undefined {
     const { Service, Characteristic } = this.platform;
-    const svc =
-      this.accessory.getServiceById(Service.Switch, subtype) ||
-      this.accessory.addService(Service.Switch, displayName, subtype);
+    const existing = this.accessory.getServiceById(Service.Switch, subtype);
+    if (!enabled) {
+      if (existing) this.accessory.removeService(existing);
+      return undefined;
+    }
 
+    const svc = existing || this.accessory.addService(Service.Switch, displayName, subtype);
     svc
       .getCharacteristic(Characteristic.On)
       .onGet(() => getState())
@@ -262,6 +389,107 @@ export class SundanceSpaAccessory {
       });
 
     return svc;
+  }
+
+  private setupHeatModeSwitch(
+    displayName: string,
+    subtype: string,
+    mode: HeatModeValue,
+  ): Service {
+    const { Service, Characteristic } = this.platform;
+    const svc =
+      this.accessory.getServiceById(Service.Switch, subtype) ||
+      this.accessory.addService(Service.Switch, displayName, subtype);
+
+    this.thermostatService.addLinkedService(svc);
+
+    svc
+      .getCharacteristic(Characteristic.On)
+      .onGet(() => (this.client.getState().status?.heatMode ?? HEAT_MODE.AUTO) === mode)
+      .onSet(async (value: CharacteristicValue) => {
+        const on = Boolean(value);
+        if (on) {
+          this.platform.log.info(`Setting spa heat mode to ${displayName}`);
+          await this.client.sendSetHeatMode(mode);
+          // Immediately reflect mutual exclusivity in HomeKit
+          this.updateHeatModeSwitches(mode);
+        } else {
+          // Turning off the currently active mode reverts to Auto
+          const current = this.client.getState().status?.heatMode ?? HEAT_MODE.AUTO;
+          if (current === mode && mode !== HEAT_MODE.AUTO) {
+            this.platform.log.info('Reverting spa heat mode to Auto');
+            await this.client.sendSetHeatMode(HEAT_MODE.AUTO);
+            this.updateHeatModeSwitches(HEAT_MODE.AUTO);
+          } else {
+            // Keep Auto active so one mode is always selected
+            setTimeout(() => this.updateHeatModeSwitches(current), 50);
+          }
+        }
+      });
+
+    return svc;
+  }
+
+  private updateHeatModeSwitches(activeMode: HeatModeValue): void {
+    const { Characteristic } = this.platform;
+    this.heatModeAutoService?.updateCharacteristic(Characteristic.On, activeMode === HEAT_MODE.AUTO);
+    this.heatModeEcoService?.updateCharacteristic(Characteristic.On, activeMode === HEAT_MODE.ECO);
+    this.heatModeDayService?.updateCharacteristic(Characteristic.On, activeMode === HEAT_MODE.DAY);
+  }
+
+  private setupFilterService(
+    displayName: string,
+    subtype: string,
+    getDays: () => number | undefined,
+    maxDays: number,
+    maintenanceErrorCode: number,
+  ): Service {
+    const { Service, Characteristic } = this.platform;
+    const svc =
+      this.accessory.getServiceById(Service.FilterMaintenance, subtype) ||
+      this.accessory.addService(Service.FilterMaintenance, displayName, subtype);
+
+    svc
+      .getCharacteristic(Characteristic.FilterChangeIndication)
+      .onGet(() => {
+        const days = getDays();
+        const err = this.client.getState().status?.errorCode ?? 0;
+        const needsChange = (days !== undefined && days === 0) || err === maintenanceErrorCode;
+        return needsChange
+          ? Characteristic.FilterChangeIndication.CHANGE_FILTER
+          : Characteristic.FilterChangeIndication.FILTER_OK;
+      });
+
+    svc
+      .getCharacteristic(Characteristic.FilterLifeLevel)
+      .onGet(() => {
+        const days = getDays();
+        return days !== undefined ? daysToLifePercent(days, maxDays) : 100;
+      });
+
+    return svc;
+  }
+
+  private updateFilterService(
+    svc: Service | undefined,
+    days: number,
+    maxDays: number,
+    errorCode: number,
+    maintenanceErrorCode: number,
+  ): void {
+    if (!svc) return;
+    const { Characteristic } = this.platform;
+    const needsChange = days === 0 || errorCode === maintenanceErrorCode;
+    svc.updateCharacteristic(
+      Characteristic.FilterChangeIndication,
+      needsChange
+        ? Characteristic.FilterChangeIndication.CHANGE_FILTER
+        : Characteristic.FilterChangeIndication.FILTER_OK,
+    );
+    svc.updateCharacteristic(
+      Characteristic.FilterLifeLevel,
+      daysToLifePercent(days, maxDays),
+    );
   }
 
   private pushStateUpdate(state: CombinedSpaState): void {
@@ -287,19 +515,76 @@ export class SundanceSpaAccessory {
       this.jet2Service?.updateCharacteristic(Characteristic.On, state.status.jet2On);
       this.jet3Service?.updateCharacteristic(Characteristic.On, state.status.jet3On);
       this.blowerService?.updateCharacteristic(Characteristic.On, state.status.blowerOn);
+      this.filterBoostService?.updateCharacteristic(Characteristic.On, state.status.filterBoostOn);
+
+      this.updateHeatModeSwitches(state.status.heatMode);
+
+      // Fault sensor & logging
+      const faultActive = isFaultErrorCode(state.status.errorCode);
+      if (state.status.errorCode !== this.lastLoggedErrorCode) {
+        if (faultActive) {
+          this.platform.log.warn(
+            `Spa fault reported (code ${state.status.errorCode}): ${describeErrorCode(state.status.errorCode)}`,
+          );
+        } else if (this.lastLoggedErrorCode !== 0 && state.status.errorCode === 0) {
+          this.platform.log.info('Spa fault cleared (status OK).');
+        }
+        this.lastLoggedErrorCode = state.status.errorCode;
+      }
+
+      this.errorSensorService?.updateCharacteristic(
+        Characteristic.ContactSensorState,
+        faultActive
+          ? Characteristic.ContactSensorState.CONTACT_NOT_DETECTED
+          : Characteristic.ContactSensorState.CONTACT_DETECTED,
+      );
+
+      // Filter & ClearRay maintenance timers
+      const m = state.status.maintenance;
+      this.updateFilterService(
+        this.outerFilterService,
+        m.outerFilterDays,
+        MAINTENANCE_MAX_DAYS.OUTER_FILTER,
+        state.status.errorCode,
+        1,
+      );
+      this.updateFilterService(
+        this.innerFilterService,
+        m.innerFilterDays,
+        MAINTENANCE_MAX_DAYS.INNER_FILTER,
+        state.status.errorCode,
+        21,
+      );
+      this.updateFilterService(
+        this.clearRayService,
+        m.clearRayDays,
+        MAINTENANCE_MAX_DAYS.CLEARRAY,
+        state.status.errorCode,
+        3,
+      );
+      this.updateFilterService(
+        this.waterChangeService,
+        m.waterDays,
+        MAINTENANCE_MAX_DAYS.WATER,
+        state.status.errorCode,
+        2,
+      );
     }
 
-    if (state.lights && this.lightService) {
+    if (state.lights) {
       if (state.lights.brightness > 0) {
         this.lastNonZeroBrightness = state.lights.brightness;
       }
-      this.lightService.updateCharacteristic(Characteristic.On, state.lights.on);
-      this.lightService.updateCharacteristic(Characteristic.Brightness, state.lights.brightness);
-      const { hue, saturation } = lightColorCodeToHueSat(state.lights.colorCode);
-      this.pendingHue = hue;
-      this.pendingSat = saturation;
-      this.lightService.updateCharacteristic(Characteristic.Hue, hue);
-      this.lightService.updateCharacteristic(Characteristic.Saturation, saturation);
+      if (this.lightService) {
+        this.lightService.updateCharacteristic(Characteristic.On, state.lights.on);
+        this.lightService.updateCharacteristic(Characteristic.Brightness, state.lights.brightness);
+        const { hue, saturation } = lightColorCodeToHueSat(state.lights.colorCode);
+        this.pendingHue = hue;
+        this.pendingSat = saturation;
+        this.lightService.updateCharacteristic(Characteristic.Hue, hue);
+        this.lightService.updateCharacteristic(Characteristic.Saturation, saturation);
+      }
+      this.lightBlendService?.updateCharacteristic(Characteristic.On, state.lights.blendOn);
     }
   }
 }

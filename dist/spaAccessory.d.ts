@@ -11,19 +11,31 @@ export declare class SundanceSpaAccessory {
     private readonly jet2Service?;
     private readonly jet3Service?;
     private readonly blowerService?;
+    private readonly filterBoostService?;
+    private readonly heatModeAutoService?;
+    private readonly heatModeEcoService?;
+    private readonly heatModeDayService?;
     private readonly lightService?;
+    private readonly lightBlendService?;
+    private readonly errorSensorService?;
+    private readonly outerFilterService?;
+    private readonly innerFilterService?;
+    private readonly clearRayService?;
+    private readonly waterChangeService?;
     private readonly persistentConnService?;
     private pendingHue;
     private pendingSat;
     private lastNonZeroBrightness;
+    private lastLoggedErrorCode;
     private colorDebounceTimer?;
     constructor(platform: SundanceSpaPlatform, accessory: PlatformAccessory, client: SundanceClient, config: SundanceSpaConfig);
     private getCurrentDimmerLevel;
-    /**
-     * HomeKit sends Hue and Saturation as two separate characteristic writes milliseconds apart.
-     * Debounce them into one color command while preserving the current dimmer level.
-     */
     private scheduleColorUpdate;
-    private setupToggleSwitch;
+    private removeServiceIfPresent;
+    private syncToggleSwitch;
+    private setupHeatModeSwitch;
+    private updateHeatModeSwitches;
+    private setupFilterService;
+    private updateFilterService;
     private pushStateUpdate;
 }

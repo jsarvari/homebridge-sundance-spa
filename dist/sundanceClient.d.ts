@@ -1,5 +1,5 @@
 import { EventEmitter } from 'events';
-import { CombinedSpaState } from './protocol';
+import { CombinedSpaState, HeatModeValue } from './protocol';
 export interface RetryBackoffPolicy {
     initialDelayMs: number;
     maxDelayMs: number;
@@ -59,6 +59,7 @@ export declare class SundanceClient extends EventEmitter {
     stop(): void;
     pollOnce(): Promise<CombinedSpaState>;
     sendToggle(code: number): Promise<void>;
+    sendSetHeatMode(mode: HeatModeValue): Promise<void>;
     sendSetTempF(tempF: number): Promise<void>;
     sendLightBrightness(percent: number): Promise<void>;
     /**

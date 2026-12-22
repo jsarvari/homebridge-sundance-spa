@@ -2,8 +2,10 @@ import { EventEmitter } from 'events';
 import net from 'net';
 import {
   CombinedSpaState,
+  HeatModeValue,
   buildLightBrightnessCommand,
   buildLightColorCommand,
+  buildSetHeatModeCommand,
   buildSetTempCommand,
   buildToggleCommand,
   extractFrames,
@@ -180,6 +182,10 @@ export class SundanceClient extends EventEmitter {
 
   public async sendToggle(code: number): Promise<void> {
     await this.sendCommandWithRetry(buildToggleCommand(code));
+  }
+
+  public async sendSetHeatMode(mode: HeatModeValue): Promise<void> {
+    await this.sendCommandWithRetry(buildSetHeatModeCommand(mode));
   }
 
   public async sendSetTempF(tempF: number): Promise<void> {

@@ -20,7 +20,6 @@ export interface SundanceSpaConfig extends PlatformConfig {
     hasBlower?: boolean;
     hasLights?: boolean;
     hasFilterBoost?: boolean;
-    hasHeatMode?: boolean;
     hasErrorSensor?: boolean;
     hasFilterMaintenance?: boolean;
     hasLightBlend?: boolean;

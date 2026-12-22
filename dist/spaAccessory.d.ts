@@ -12,9 +12,6 @@ export declare class SundanceSpaAccessory {
     private readonly jet3Service?;
     private readonly blowerService?;
     private readonly filterBoostService?;
-    private readonly heatModeAutoService?;
-    private readonly heatModeEcoService?;
-    private readonly heatModeDayService?;
     private readonly lightService?;
     private readonly lightBlendService?;
     private readonly errorSensorService?;
@@ -33,8 +30,6 @@ export declare class SundanceSpaAccessory {
     private scheduleColorUpdate;
     private removeServiceIfPresent;
     private syncToggleSwitch;
-    private setupHeatModeSwitch;
-    private updateHeatModeSwitches;
     private setupFilterService;
     private updateFilterService;
     private pushStateUpdate;

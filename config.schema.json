@@ -125,12 +125,6 @@
         "default": false,
         "description": "Expose a HomeKit switch to toggle the secondary Filter Boost filtration cycle."
       },
-      "hasHeatMode": {
-        "title": "Enable Heat Mode Selector (Auto / Eco / Day)",
-        "type": "boolean",
-        "default": false,
-        "description": "Expose mutually-exclusive HomeKit selector switches linked to the Thermostat for Auto, Eco, and Day heating modes."
-      },
       "hasErrorSensor": {
         "title": "Enable Spa Error / Fault Alert Sensor",
         "type": "boolean",

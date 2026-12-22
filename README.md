@@ -11,7 +11,7 @@ Following the forced migration to the Sunsmart 2.0 app, my hot tub lost blower c
 - **Thermostat** — Current water temperature, target temperature (`60°F–104°F`), and heating state
 - **Jets & Blower** — Individual HomeKit switches for Jet 1, Jet 2, optional Jet 3, and Blower
 - **RGB Spa Lights & Blend Mode** — On/Off, Brightness (quantized to Sundance's native `0 / 20 / 40 / 60 / 80 / 100%` steps), Color presets (White, Red, Orange, Green, Aqua, Blue, Violet) — **preserving the current dimmer level when changing colors** — plus an optional **Light Blend Mode** switch for multicolor cycling
-- **Filter Boost & Heat Mode Selector** — Optional **Filter Boost** switch and **Heat Mode** selector switches (`Auto` / `Eco` / `Day`) linked to the Thermostat
+- **Filter Boost** — Optional **Filter Boost** switch to trigger the secondary boost filtration cycle
 - **Fault Alerts & Maintenance Reminders** — Optional **Spa Error Alert** contact sensor (pushes Apple Home alerts on flow switch, sensor, or overheat faults) and native HomeKit **Filter Maintenance** indicators for Outer Filter, Inner Filter, ClearRay UV Bulb, and Water Change
 - **Resilient Wi-Fi Recovery & Configurable Backoff** — Spa Wi-Fi modules are notoriously intermittent; this plugin **never stops retrying** after a fixed number of failures. Instead, it uses a configurable capped exponential backoff with jitter and automatically recovers as soon as the spa comes back online (including a stale-socket watchdog in persistent mode)
 - **App-Friendly Polling & Optional HomeKit Toggle** — Because the SunSmart 2.0 Wi-Fi module only permits a single TCP connection at a time, polling mode connects briefly to refresh state and immediately disconnects so the official SunSmart 2.0 mobile app remains usable. You can also enable `showPersistentConnectionSwitch` to expose a **Persistent Connection** switch linked inside the Spa Thermostat accessory in Apple Home to turn persistent mode on or off on demand!
@@ -76,7 +76,6 @@ Add the `SundanceSpa` platform to your Homebridge `config.json` (or configure it
       "hasLights": true,
       "hasLightBlend": false,
       "hasFilterBoost": false,
-      "hasHeatMode": false,
       "hasErrorSensor": false,
       "hasFilterMaintenance": false
     }
@@ -102,7 +101,6 @@ Add the `SundanceSpa` platform to your Homebridge `config.json` (or configure it
 | `quietReconnectLogs` | `true` | Suppresses routine ~15-minute Wi-Fi adapter reconnect chatter to `debug` level (warns only after 5+ consecutive failures); set to `false` for verbose connection debugging |
 | `hasJet1` / `hasJet2` / `hasJet3` / `hasBlower` / `hasLights` | `true` (`hasJet3`: `false`) | Enable or hide core spa accessories in HomeKit |
 | `hasFilterBoost` | `false` | Expose a **Filter Boost** switch to toggle secondary boost filtration |
-| `hasHeatMode` | `false` | Expose mutually-exclusive **Heat Mode Auto / Eco / Day** selector switches linked to the Thermostat |
 | `hasErrorSensor` | `false` | Expose a **Spa Error Alert** contact sensor that opens on active hardware/operational faults (flow switch, sensor, overheat) |
 | `hasFilterMaintenance` | `false` | Expose native HomeKit **Filter Maintenance** indicators (Outer Filter, Inner Filter, ClearRay UV Bulb, Water Change) |
 | `hasLightBlend` | `false` | Expose a **Light Blend Mode** switch to trigger multicolor light cycling |

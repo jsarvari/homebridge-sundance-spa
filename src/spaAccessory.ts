@@ -2,8 +2,6 @@ import { CharacteristicValue, PlatformAccessory, Service } from 'homebridge';
 import { SundanceSpaConfig, SundanceSpaPlatform } from './platform';
 import {
   CombinedSpaState,
-  HEAT_MODE,
-  HeatModeValue,
   LIGHT_COLOR,
   MAINTENANCE_MAX_DAYS,
   PUMP_CODE,
@@ -24,9 +22,6 @@ export class SundanceSpaAccessory {
   private readonly jet3Service?: Service;
   private readonly blowerService?: Service;
   private readonly filterBoostService?: Service;
-  private readonly heatModeAutoService?: Service;
-  private readonly heatModeEcoService?: Service;
-  private readonly heatModeDayService?: Service;
   private readonly lightService?: Service;
   private readonly lightBlendService?: Service;
   private readonly errorSensorService?: Service;
@@ -137,16 +132,10 @@ export class SundanceSpaAccessory {
       () => !!this.client.getState().status?.filterBoostOn,
     );
 
-    // 4. Optional Heat Mode Selector (3 mutually-exclusive HomeKit switches: Auto / Eco / Day)
-    if (this.config.hasHeatMode === true) {
-      this.heatModeAutoService = this.setupHeatModeSwitch('Heat Mode Auto', 'heat-mode-auto', HEAT_MODE.AUTO);
-      this.heatModeEcoService = this.setupHeatModeSwitch('Heat Mode Eco', 'heat-mode-eco', HEAT_MODE.ECO);
-      this.heatModeDayService = this.setupHeatModeSwitch('Heat Mode Day', 'heat-mode-day', HEAT_MODE.DAY);
-    } else {
-      this.removeServiceIfPresent(Service.Switch, 'heat-mode-auto');
-      this.removeServiceIfPresent(Service.Switch, 'heat-mode-eco');
-      this.removeServiceIfPresent(Service.Switch, 'heat-mode-day');
-    }
+    // Clean up any previously cached Heat Mode switches from v0.3.0
+    this.removeServiceIfPresent(Service.Switch, 'heat-mode-auto');
+    this.removeServiceIfPresent(Service.Switch, 'heat-mode-eco');
+    this.removeServiceIfPresent(Service.Switch, 'heat-mode-day');
 
     // 5. RGB Lights (preserves current dimmer level across On & Color changes)
     const existingLightSvc = this.accessory.getServiceById(Service.Lightbulb, 'lights');
@@ -391,52 +380,6 @@ export class SundanceSpaAccessory {
     return svc;
   }
 
-  private setupHeatModeSwitch(
-    displayName: string,
-    subtype: string,
-    mode: HeatModeValue,
-  ): Service {
-    const { Service, Characteristic } = this.platform;
-    const svc =
-      this.accessory.getServiceById(Service.Switch, subtype) ||
-      this.accessory.addService(Service.Switch, displayName, subtype);
-
-    this.thermostatService.addLinkedService(svc);
-
-    svc
-      .getCharacteristic(Characteristic.On)
-      .onGet(() => (this.client.getState().status?.heatMode ?? HEAT_MODE.AUTO) === mode)
-      .onSet(async (value: CharacteristicValue) => {
-        const on = Boolean(value);
-        if (on) {
-          this.platform.log.info(`Setting spa heat mode to ${displayName}`);
-          await this.client.sendSetHeatMode(mode);
-          // Immediately reflect mutual exclusivity in HomeKit
-          this.updateHeatModeSwitches(mode);
-        } else {
-          // Turning off the currently active mode reverts to Auto
-          const current = this.client.getState().status?.heatMode ?? HEAT_MODE.AUTO;
-          if (current === mode && mode !== HEAT_MODE.AUTO) {
-            this.platform.log.info('Reverting spa heat mode to Auto');
-            await this.client.sendSetHeatMode(HEAT_MODE.AUTO);
-            this.updateHeatModeSwitches(HEAT_MODE.AUTO);
-          } else {
-            // Keep Auto active so one mode is always selected
-            setTimeout(() => this.updateHeatModeSwitches(current), 50);
-          }
-        }
-      });
-
-    return svc;
-  }
-
-  private updateHeatModeSwitches(activeMode: HeatModeValue): void {
-    const { Characteristic } = this.platform;
-    this.heatModeAutoService?.updateCharacteristic(Characteristic.On, activeMode === HEAT_MODE.AUTO);
-    this.heatModeEcoService?.updateCharacteristic(Characteristic.On, activeMode === HEAT_MODE.ECO);
-    this.heatModeDayService?.updateCharacteristic(Characteristic.On, activeMode === HEAT_MODE.DAY);
-  }
-
   private setupFilterService(
     displayName: string,
     subtype: string,
@@ -516,8 +459,6 @@ export class SundanceSpaAccessory {
       this.jet3Service?.updateCharacteristic(Characteristic.On, state.status.jet3On);
       this.blowerService?.updateCharacteristic(Characteristic.On, state.status.blowerOn);
       this.filterBoostService?.updateCharacteristic(Characteristic.On, state.status.filterBoostOn);
-
-      this.updateHeatModeSwitches(state.status.heatMode);
 
       // Fault sensor & logging
       const faultActive = isFaultErrorCode(state.status.errorCode);

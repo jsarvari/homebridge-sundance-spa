@@ -1,5 +1,17 @@
 # Deployment & Release Notes
 
+## v0.3.1 — Remove Separate Heat Mode Switches
+
+### Summary
+Removes the separate HomeKit Heat Mode switches (`Auto` / `Eco` / `Day`) since Apple HomeKit's Thermostat service does not support custom multi-mode labels inside the Thermostat control, and automatically cleans up any cached Heat Mode switches from `v0.3.0`.
+
+### Details
+- Removed `hasHeatMode` from `config.schema.json`, `platform.ts`, and `README.md`.
+- Removed the `Heat Mode Auto`, `Heat Mode Eco`, and `Heat Mode Day` switch services from `spaAccessory.ts` and added automatic cleanup of cached services on startup.
+- Added automated GitHub Release creation from `CHANGELOG.md` on `v*` tag pushes and `.github/pull_request_template.md`.
+
+---
+
 ## v0.3.0 — Filter Boost, Heat Mode Selector, Fault Alerts, Maintenance Timers & Light Blend Mode
 
 ### Summary
